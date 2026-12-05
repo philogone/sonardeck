@@ -47,6 +47,7 @@ def main():
         except OSError:
             pass
         with open(a.log, "a") as f:
+            os.fchmod(f.fileno(), 0o644)       # lisible par la console (même niveau que events.log)
             f.write(json.dumps(ev, ensure_ascii=True) + "\n")
 
     async def handle(r, w, port):
