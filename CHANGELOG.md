@@ -4,6 +4,13 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Le 
 
 ## [Non publié]
 
+### Ajouté (widget)
+- **Réglages du widget** (`RÉGLAGES`) : choix des panneaux affichés, mémorisé ; **ajustement automatique** à la hauteur de l'écran, recalculé à chaque changement (le widget ne sort plus par le bas) ; lignes de modules compactes (`VOIR` seul, `DÉSACTIVER` dans la fenêtre du module).
+- **Image d'aperçu de lien** (`docs/assets/social-preview.png`, 1280×640) et bannière mise à jour (Debian · Ubuntu · Parrot OS).
+
+### Corrigé
+- Les fenêtres secondaires ouvertes depuis le widget (liste des connexions, module, réglages, confirmations) héritaient du fond transparent et du flou : elles sont désormais opaques et lisibles.
+
 ### Ajouté (visibilité)
 - **Indicateur de connexion sécurisée** (console et widget) : verdict en clair (sécurisée / anonymisée / pas verrouillée / fuite / hors ligne / non protégée) avec la liste des contrôles ; limites documentées (un VPN sécurise, seul Tor anonymise).
 - **Fenêtre par module** : clic sur un module (ou `VOIR`) pour sa santé (OK / ATTENTION / KO, avec la cause d'un échec) et ses données ; `sonar-modules view|check`, hooks `view.sh` / `check.sh`, lanceur `sonar-module-view` avec action polkit `local.sonardeck.modules.view` (lecture seule, mémorisée). Vues écrites pour les 16 modules ; actions à la demande pour Suricata (règles), rkhunter, chkrootkit, Lynis, ClamAV, AIDE. L'essai sur un poste réel a déjà révélé un Suricata en échec (règles absentes, interface inexistante).

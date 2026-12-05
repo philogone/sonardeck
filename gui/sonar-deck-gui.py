@@ -574,6 +574,43 @@ SECTORS_DEMO = ["WEB", "DNS", "SSH", "SYS", "OTHER"]
 
 
 # ------------------------------------------------------------------ widgets --
+WIDGET_PARTS = (                       # (clé, libellé, description, activé par défaut)
+    ("shield", "Verdict de connexion", "Sécurisée / anonymisée / fuite… en gros, avec la liste des contrôles", True),
+    ("radar", "Radar des connexions", "Le sonar et la liste des connexions par zone", True),
+    ("metrics", "Métriques système", "CPU, mémoire, disque, température, réseau (prend de la place)", False),
+    ("threat", "Cadran d'intrusion", "Niveau de menace, sources, boutons BLOQUER / CAPTURE / RAPPORT", True),
+    ("mode", "Mode réseau", "Boutons DIRECT / VPN / TOR et profil", True),
+    ("routing", "Routage et identité", "Mode, IP de sortie, interface, pare-feu, DNS", True),
+    ("services", "Services surveillés", "Wazuh, NetBird, kill-switch…", False),
+    ("modules", "Modules activés", "Santé de chaque module, boutons VOIR / DÉSACTIVER", True),
+)
+WIDGET_TRIM = ("services", "modules", "metrics", "routing", "radar")   # masqués automatiquement dans cet ordre si ça dépasse l'écran
+WIDGET_CFG = os.path.join(os.path.expanduser("~"), ".config", "sonar-deck", "widget.json")
+
+
+def load_widget_cfg():
+    cfg = {k: dflt for k, _l, _d, dflt in WIDGET_PARTS}
+    try:
+        raw = json.load(open(WIDGET_CFG))
+        for k in cfg:
+            if isinstance(raw.get(k), bool):
+                cfg[k] = raw[k]
+    except (OSError, ValueError, AttributeError):
+        pass
+    return cfg
+
+
+def save_widget_cfg(cfg):
+    try:
+        os.makedirs(os.path.dirname(WIDGET_CFG), exist_ok=True)
+        tmp = WIDGET_CFG + ".tmp"
+        with open(tmp, "w") as f:
+            json.dump(cfg, f, indent=1)
+        os.replace(tmp, WIDGET_CFG)
+    except OSError:
+        pass
+
+
 def secure_status(d):
     """Verdict de protection de la connexion à cet instant, d'après l'état LOCAL observé.
     Retourne (niveau ok|warn|crit, titre, détail, [(OK|WARN|KO|INFO, texte), ...]).
@@ -906,6 +943,7 @@ def build_widgets():
 
 CSS_BODY = """
 window { background-color: @bg; }
+window.popup { background-color: @popbg; }
 * { font-family: "DejaVu Sans Mono", monospace; font-size: 12px; color: @fg; }
 .panel { border: 1px solid @fg; background-color: @panel; padding: 8px; border-radius: 0; }
 .ptitle { font-weight: bold; letter-spacing: 1px; border-bottom: 1px dashed @dim; padding-bottom: 3px; margin-bottom: 6px; }
@@ -931,9 +969,9 @@ combobox button { padding: 4px 8px; }
 
 
 WIDGET_CSS = """
-window { background-color: transparent; }
-label { text-shadow: 0 0 4px rgba(0,0,0,0.95), 0 0 2px rgba(0,0,0,0.95); }
-* { font-size: 11px; }
+window.deckwidget { background-color: transparent; }
+.deckwidget label { text-shadow: 0 0 4px rgba(0,0,0,0.95), 0 0 2px rgba(0,0,0,0.95); }
+.deckwidget * { font-size: 11px; }
 .panel { padding: 5px 7px; }
 .ptitle { margin-bottom: 2px; padding-bottom: 1px; }
 """
@@ -986,6 +1024,9 @@ def main():
             super().__init__(title="SONAR DECK // WIREFRAME")
             self.is_widget = widget
             if widget:
+                self.get_style_context().add_class("deckwidget")
+            self.wcfg = load_widget_cfg()
+            if widget:
                 self.set_default_size(800, 10)
             else:
                 mon = Gdk.Display.get_default().get_primary_monitor() or Gdk.Display.get_default().get_monitor(0)
@@ -1029,6 +1070,7 @@ def main():
                 pal["panel"] = hex_rgba(COL["panel"], 0.55)
                 pal["bg"] = "transparent"
                 extra = WIDGET_CSS
+            pal["popbg"] = COL["bg"]                       # fenêtres secondaires : toujours opaques, même depuis le widget
             colors = "".join("@define-color %s %s;\n" % (k, v) for k, v in pal.items())
             self.provider.load_from_data((colors + CSS_BODY + extra).encode())
 
@@ -1059,16 +1101,130 @@ def main():
             """Compacte le widget et, s'il dépasse encore ~70 % de la hauteur de l'écran, masque les panneaux secondaires."""
             mon = Gdk.Display.get_default().get_primary_monitor() or Gdk.Display.get_default().get_monitor(0)
             self.insets = panel_insets()
-            limit = min(int(mon.get_geometry().height * 0.92), mon.get_geometry().height - self.insets["top"] - self.insets["bottom"] - 40)
-            for part in (self.mod_panel, self.svc_panel):                      # du moins au plus important
-                if self.get_preferred_height()[1] <= limit:
-                    break
-                part.hide()
-                self.mod_panel.set_no_show_all(True) if part is self.mod_panel else self.svc_panel.set_no_show_all(True)
+            self.layout_widget()
             self.unmaximize()                          # KWin maximise la fenêtre si elle dépasse la zone utile à l'ouverture
             self.resize(800, 10)
             GLib.timeout_add(250, self.place_widget)
             return False
+
+        def widget_limit(self):
+            mon = Gdk.Display.get_default().get_primary_monitor() or Gdk.Display.get_default().get_monitor(0)
+            g = mon.get_geometry()
+            ins = getattr(self, "insets", None) or {"top": 0, "bottom": 0}
+            return min(int(g.height * 0.92), g.height - ins["top"] - ins["bottom"] - 40)
+
+        def layout_widget(self):
+            """Affiche ce que l'utilisateur a choisi (réglages), puis masque les panneaux les moins importants tant que ça
+            dépasse l'écran. Recalculé à chaque changement de contenu : le widget ne sort plus de l'écran."""
+            cfg = getattr(self, "wcfg", None) or load_widget_cfg()
+            d = self.last_d or {}
+            mods_on = any(m["state"] == "activé" for m in d.get("modules", []))
+            want = dict(cfg)
+            want["modules"] = cfg["modules"] and mods_on
+
+            def show(wn):
+                self.shield_panel.set_visible(wn["shield"])
+                for w in self.radar_parts:
+                    w.set_visible(wn["radar"])
+                for w in self.metric_parts:
+                    w.set_visible(wn["metrics"])
+                self.radar_panel.set_visible(wn["radar"] or wn["metrics"])
+                self.threat_panel.set_visible(wn["threat"])
+                self.mode_panel.set_visible(wn["mode"])
+                self.route_panel.set_visible(wn["routing"])
+                self.svc_panel.set_visible(wn["services"])
+                self.mod_panel.set_visible(wn["modules"])
+            show(want)
+            limit = self.widget_limit()
+            for k in WIDGET_TRIM:
+                if self.get_preferred_height()[1] <= limit:
+                    break
+                if want[k]:
+                    want[k] = False
+                    show(want)
+            self.widget_trimmed = [k for k in WIDGET_TRIM if (cfg[k] and (k != "modules" or mods_on)) and not want[k]]
+            # alignement : le dernier panneau visible de la colonne centrale absorbe l'espace libre
+            lastp = next((p for p, k in ((self.mod_panel, "modules"), (self.svc_panel, "services"), (self.route_panel, "routing")) if want[k]), None)
+            for pnl in (self.route_panel, self.svc_panel, self.mod_panel):
+                self.mid_col.child_set_property(pnl, "expand", pnl is lastp)
+                self.mid_col.child_set_property(pnl, "fill", pnl is lastp)
+            return False
+
+        def relayout_if_needed(self):
+            """Appelé à chaque rafraîchissement : si la hauteur voulue a changé, recompacte et replace."""
+            before = self.get_preferred_height()[1]
+            self.layout_widget()
+            h = self.get_preferred_height()[1]
+            if h != getattr(self, "_wh", None) or before != h:
+                self._wh = h
+                if not getattr(self, "_relay_pending", False):
+                    self._relay_pending = True
+
+                    def go():
+                        self._relay_pending = False
+                        self.unmaximize()
+                        self.resize(800, 10)
+                        GLib.timeout_add(250, self.place_widget)
+                        return False
+                    GLib.timeout_add(400, go)
+            return False
+
+        def show_widget_settings(self, *_):
+            if getattr(self, "settings_win", None):
+                self.settings_win.present()
+                return
+            w = Gtk.Window(title="RÉGLAGES DU WIDGET", transient_for=self)
+            w.get_style_context().add_class("popup")
+            w.set_keep_above(True)
+            box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+            box.set_border_width(12)
+            head = Gtk.Label(label="Choisissez ce que le widget affiche. Les changements s'appliquent tout de suite.", xalign=0)
+            head.set_line_wrap(True)
+            box.pack_start(head, False, False, 0)
+            self.settings_note = Gtk.Label(xalign=0)
+            self.settings_note.set_line_wrap(True)
+            checks = {}
+
+            def refresh_note():
+                tr = [lbl for k, lbl, _d, _f in WIDGET_PARTS if k in getattr(self, "widget_trimmed", [])]
+                self.settings_note.set_text(("Masqués automatiquement faute de place à l'écran : " + ", ".join(tr)) if tr else
+                                            "Tout ce qui est coché tient à l'écran.")
+
+            def toggled(btn, key):
+                self.wcfg[key] = btn.get_active()
+                save_widget_cfg(self.wcfg)
+                self.relayout_if_needed()
+                GLib.timeout_add(600, lambda: (refresh_note(), False)[1])
+            for key, label, desc, _dflt in WIDGET_PARTS:
+                cb = Gtk.CheckButton(label=label)
+                cb.set_active(self.wcfg[key])
+                cb.set_tooltip_text(desc)
+                cb.connect("toggled", toggled, key)
+                checks[key] = cb
+                box.pack_start(cb, False, False, 0)
+                dl = Gtk.Label(label="    " + desc, xalign=0)
+                dl.get_style_context().add_class("dim")
+                dl.set_line_wrap(True)
+                box.pack_start(dl, False, False, 0)
+            box.pack_start(self.settings_note, False, False, 6)
+
+            def reset(_b):
+                for k, _l, _d, dflt in WIDGET_PARTS:
+                    checks[k].set_active(dflt)
+            bar = Gtk.Box(spacing=8)
+            rb = Gtk.Button(label="VALEURS PAR DÉFAUT")
+            rb.connect("clicked", reset)
+            cb2 = Gtk.Button(label="FERMER")
+            cb2.connect("clicked", lambda *_: w.destroy())
+            bar.pack_start(rb, False, False, 0)
+            bar.pack_end(cb2, False, False, 0)
+            box.pack_start(bar, False, False, 0)
+            w.add(box)
+            w.connect("key-press-event", lambda _w, e: w.destroy() if e.keyval == Gdk.KEY_Escape else False)
+            w.connect("destroy", lambda *_: setattr(self, "settings_win", None))
+            self.settings_win = w
+            refresh_note()
+            w.show_all()
 
         def place_widget(self):
             mon = Gdk.Display.get_default().get_primary_monitor() or Gdk.Display.get_default().get_monitor(0)
@@ -1177,6 +1333,10 @@ def main():
             self.console_btn.set_tooltip_text("Ouvrir la console complète (fenêtre)")
             self.console_btn.connect("clicked", self.open_console)
             hb.pack_end(self.console_btn, False, False, 0)
+            self.cfg_btn = Gtk.Button(label="RÉGLAGES")
+            self.cfg_btn.set_tooltip_text("Choisir ce que le widget affiche")
+            self.cfg_btn.connect("clicked", self.show_widget_settings)
+            hb.pack_end(self.cfg_btn, False, False, 0)
             hb.pack_end(self.clock, False, False, 8)
             top.pack_start(hb, False, False, 0)
             root.pack_start(top, False, False, 0)
@@ -1218,6 +1378,7 @@ def main():
 
             # -- gauche : radar + métriques
             p = self.panel("SONAR & PERIMETER SWEEP")
+            self.radar_panel = p
             self.radar = Radar()
             self.radar.add_events(Gdk.EventMask.BUTTON_PRESS_MASK)
             self.radar.connect("button-press-event", lambda *_: self.show_radar_list())
@@ -1229,6 +1390,8 @@ def main():
             self.radar_lbl = Gtk.Label(label="--", xalign=0)
             p.pack_start(self.radar_lbl, False, False, 0)
             self.leaks_seen = set()
+            self.radar_parts = p.get_children()[1:]          # tout sauf le titre : radar, bouton, libellé
+            n_before = len(p.get_children())
             self.m_cpu = self.metric(p, "CPU")
             self.m_load = self.metric(p, "LOAD 1M")
             self.m_ram = self.metric(p, "RAM USAGE")
@@ -1240,10 +1403,12 @@ def main():
             p.pack_start(self.spark, False, False, 2)
             self.sys_lbl = Gtk.Label(label="UP --", xalign=0)
             p.pack_start(self.sys_lbl, False, False, 0)
+            self.metric_parts = p.get_children()[n_before:]
             left.pack_start(p, True, True, 0)
 
             # -- milieu : menace + mode + identité + services
             p = self.panel("THREAT MONITOR // INTRUSION DIAL")
+            self.threat_panel = p
             self.dial = ThreatDial()
             p.pack_start(self.dial, False, False, 0)
             sw, self.threat_buf, _ = self.text_area(74)
@@ -1291,6 +1456,7 @@ def main():
             mid.pack_start(p, False, False, 0)
 
             p = self.panel("ROUTING & IDENTITY VECTOR")
+            self.route_panel = p
             self.v_mode = self.kv(p, "MODE")
             self.v_ip = self.kv(p, "EXT IP")
             self.v_tor = self.kv(p, "TOR EXIT")
@@ -1447,6 +1613,7 @@ def main():
                 self.radar_win.present()
                 return
             w = Gtk.Window(title="SONAR // LISTE DES CONNEXIONS", transient_for=self)
+            w.get_style_context().add_class("popup")
             w.set_keep_above(True)
             w.set_default_size(1000, 560)
             box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
@@ -1620,7 +1787,7 @@ def main():
                     vb.set_tooltip_text("Santé et données de ce module")
                     vb.connect("clicked", lambda _b, mm=m: self.show_module(mm))
                     row.pack_end(vb, False, False, 0)
-                if True:
+                if not (self.is_widget and m["state"] == "activé"):      # widget compact : DÉSACTIVER est dans la fenêtre du module
                     act = "disable" if m["state"] == "activé" else "enable"
                     can = m["state"] in ("activé", "disponible") or (m["state"] == "indisponible" and bool(m["apt"]))
                     txt = "DÉSACTIVER" if act == "disable" else ("INSTALLER" if m["state"] == "indisponible" else "ACTIVER")
@@ -1641,6 +1808,7 @@ def main():
                 wins[m["name"]]["win"].present()
                 return
             w = Gtk.Window(title="MODULE // " + m["name"].upper(), transient_for=self)
+            w.get_style_context().add_class("popup")
             w.set_keep_above(True)
             w.set_default_size(920, 640)
             box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
@@ -1674,6 +1842,12 @@ def main():
                 cb.connect("clicked", lambda _b: self.module_check(st))
                 bar.pack_start(cb, False, False, 0)
                 st["btns"].append(cb)
+            if m["state"] == "activé":
+                dis = Gtk.Button(label="DÉSACTIVER")
+                dis.set_sensitive(bool(self.mod_ok_caps))
+                dis.set_tooltip_text("Désactiver ce module (authentification requise)")
+                dis.connect("clicked", lambda _b: (w.destroy(), self.on_module(None, m, "disable")))
+                bar.pack_start(dis, False, False, 0)
             hint = Gtk.Label(label="Échap : fermer", xalign=1)
             hint.get_style_context().add_class("dim")
             bar.pack_end(hint, True, True, 0)
@@ -1833,6 +2007,7 @@ def main():
         def confirm(self, text):
             dlg = Gtk.MessageDialog(transient_for=self, flags=0, message_type=Gtk.MessageType.WARNING,
                                     buttons=Gtk.ButtonsType.OK_CANCEL, text=text)
+            dlg.get_style_context().add_class("popup")
             dlg.set_keep_above(True)
             ok = dlg.run() == Gtk.ResponseType.OK
             dlg.destroy()
@@ -1908,13 +2083,7 @@ def main():
             self.update_ai(d)
             if self.is_widget:
                 self.threat_sw.set_visible(bool(d["threat"]["top"]))          # liste des sources : seulement s'il y en a
-                self.mod_panel.set_visible(any(m["state"] == "activé" for m in d["modules"]))
-                # alignement : le dernier panneau visible de la colonne centrale absorbe l'espace libre, comme le
-                # panneau Réseau en bas de la colonne de gauche -> les deux bords inférieurs coïncident
-                last = self.mod_panel if self.mod_panel.get_visible() else self.svc_panel
-                for pnl in (self.svc_panel, self.mod_panel):
-                    self.mid_col.child_set_property(pnl, "expand", pnl is last)
-                    self.mid_col.child_set_property(pnl, "fill", pnl is last)
+                GLib.idle_add(self.relayout_if_needed)     # après la mise à jour des libellés : la hauteur a pu changer
             if self.is_widget and not getattr(self, "_shrunk", False):   # les panneaux masqués libèrent de la place : on recompacte
                 self._shrunk = True
                 for delay in (900, 2500, 5000):                     # répété : le gestionnaire de fenêtres peut ignorer le premier essai
@@ -2029,6 +2198,8 @@ def main():
     if not widget:
         win.console_btn.hide()
         win.console_btn.set_no_show_all(True)
+        win.cfg_btn.hide()
+        win.cfg_btn.set_no_show_all(True)
     if "--screenshot" in sys.argv:                  # rendu direct de la fenêtre (docs), indépendant du focus
         out = sys.argv[sys.argv.index("--screenshot") + 1]
 
@@ -2059,6 +2230,22 @@ def main():
                 GLib.timeout_add(1200, grab_m)
                 return False
             GLib.timeout_add(3500, shot_mod)
+        if "--screenshot-settings" in sys.argv:
+            sout = sys.argv[sys.argv.index("--screenshot-settings") + 1]
+
+            def shot_set():
+                win.show_widget_settings()
+                sw_ = win.settings_win
+
+                def grab_s():
+                    w2, h2 = sw_.get_allocated_width(), sw_.get_allocated_height()
+                    s2 = cairo.ImageSurface(cairo.FORMAT_ARGB32, w2, h2)
+                    sw_.draw(cairo.Context(s2))
+                    s2.write_to_png(sout)
+                    return False
+                GLib.timeout_add(1000, grab_s)
+                return False
+            GLib.timeout_add(3500, shot_set)
         if "--screenshot-list" in sys.argv:
             lout = sys.argv[sys.argv.index("--screenshot-list") + 1]
 

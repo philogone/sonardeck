@@ -38,7 +38,7 @@
     <text x="440" y="168" font-size="88" font-weight="bold" letter-spacing="6" fill="#39ff14" filter="url(#glow)">SONAR DECK</text>
     <text x="446" y="212" font-size="28" letter-spacing="10" fill="#39ff14" opacity="0.75">// WIREFRAME</text>
     <text x="446" y="266" font-size="21" fill="#39ff14" opacity="0.92">VPN kill-switch  ·  Tor  ·  intrusion dial  ·  desktop widget</text>
-    <text x="446" y="298" font-size="16" fill="#1fa80a">retro-wireframe security deck for Parrot OS / Debian</text>
+    <text x="446" y="298" font-size="16" fill="#1fa80a">security dashboard for Debian · Ubuntu · Parrot OS</text>
     <text x="1250" y="40" font-size="14" text-anchor="end" fill="#ffb000">[ KILL-SWITCH: ARMED ]</text>
     <text x="1250" y="62" font-size="14" text-anchor="end" fill="#39ff14" opacity="0.8">[ THREAT: CALM ]</text>
   </g>

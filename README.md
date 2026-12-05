@@ -360,6 +360,8 @@ Le panneau liste aussi les **ports exposés** (sockets en écoute hors loopback)
 
 ## Le widget de bureau
 
+**Réglages** : le bouton `RÉGLAGES` du widget ouvre un menu de cases à cocher (verdict, radar, métriques système, cadran d'intrusion, mode réseau, routage, services, modules) ; le choix est mémorisé dans `~/.config/sonar-deck/widget.json`. Par défaut les métriques et les services sont masqués (ils prennent de la place). Si ce que vous avez coché dépasse la hauteur de l'écran, les panneaux les moins importants sont **masqués automatiquement** (services, modules, métriques, routage, radar, dans cet ordre) et le menu vous indique lesquels ; le calcul est refait à chaque changement de contenu.
+
 `sonar-deck-gui.py --widget` affiche radar, cadran, jauges, routage et services dans une fenêtre :
 
 - transparente (fonds à ~55 % d'opacité, texte avec halo pour rester lisible sur un fond d'écran) ;
