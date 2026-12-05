@@ -4,6 +4,10 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Le 
 
 ## [Non publié]
 
+_Rien pour l'instant._
+
+## [0.2.0] — 2026-12-05
+
 ### Corrigé
 - **Suricata** : `suricata-update` est un paquet séparé sous Debian/Ubuntu/Parrot et n'était pas installé par le module (aucune règle, service en échec). Le module l'installe, la vue indique la cause exacte et propose l'interface réseau réelle quand `af-packet` pointe vers une interface inexistante (`eth0` par défaut), et le bouton « METTRE À JOUR LES RÈGLES » explique ce qui manque.
 
