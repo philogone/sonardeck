@@ -6,10 +6,12 @@ age() { [ -e "$1" ] && echo $(( ( $(date +%s) - $(stat -c %Y "$1") ) / 60 )) || 
 
 if systemctl is-active --quiet suricata.service; then ok "service actif"; else ko "service arrêté (voir la cause ci-dessous ; si « règles » : bouton METTRE À JOUR LES RÈGLES)"; DOWN=suricata; fi
 R=/var/lib/suricata/rules/suricata.rules
-if [ -s "$R" ]; then ok "$(grep -c '^alert' "$R") règles chargées"; else ko "aucune règle : sudo suricata-update"; fi
+if [ -s "$R" ]; then ok "$(grep -c '^alert' "$R") règles chargées"; else
+    if command -v suricata-update >/dev/null 2>&1; then ko "aucune règle : sudo suricata-update (ou le bouton METTRE À JOUR LES RÈGLES)"; else ko "aucune règle, et « suricata-update » n'est pas installé : sudo apt install suricata-update"; fi
+fi
 IF="$(sed -n '/^af-packet:/,/^[a-z]/{s/.*interface: *//p}' /etc/suricata/suricata.yaml 2>/dev/null | head -1)"
 if [ -n "$IF" ]; then
-    if ip link show "$IF" >/dev/null 2>&1; then ok "interface écoutée : $IF"; else ko "interface « $IF » introuvable sur cette machine : corrigez af-packet dans /etc/suricata/suricata.yaml (interfaces présentes : $(ls /sys/class/net | tr "\n" " "))"; fi
+    if ip link show "$IF" >/dev/null 2>&1; then ok "interface écoutée : $IF"; else ko "interface « $IF » introuvable sur cette machine : corrigez af-packet dans /etc/suricata/suricata.yaml, par ex. interface : $(ip -o route show default 2>/dev/null | sed -n "s/.* dev \\([^ ]*\\).*/\\1/p" | head -1) (interfaces présentes : $(ls /sys/class/net | tr "\n" " "))"; fi
 fi
 S=/var/log/suricata/stats.log
 if [ -r "$S" ]; then

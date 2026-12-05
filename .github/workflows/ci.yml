@@ -41,6 +41,7 @@ jobs:
         run: |
           SONAR_MODULES_DIR=modules python3 gui/sonar-modules doctor
           shellcheck -S warning modules/*/*.sh tests/leak/*.sh packaging/*.sh
+          python3 -I -m py_compile tests/incident/test_guardrails.py
 
       - name: Test de fuite du kill-switch (règles réelles, espaces réseau jetables)
         run: |
@@ -53,6 +54,9 @@ jobs:
           dpkg-deb -I dist/sonar-deck_0.0.0-ci_all.deb | head -8
           dpkg-deb -c dist/sonar-deck_0.0.0-ci_all.deb | grep -c 'usr/share/sonar-deck/modules/crowdsec/module.toml'
           ! dpkg-deb -c dist/sonar-deck_0.0.0-ci_all.deb | grep -E '^.{5}w|^.{8}w'   # rien d'inscriptible par le groupe/les autres
+
+      - name: Garde-fous de sonar-incident (adresses protégées, IPv6, liens symboliques)
+        run: python3 -I tests/incident/test_guardrails.py -v
 
       - name: Filtre sonar-events
         run: |

@@ -4,6 +4,12 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Le 
 
 ## [Non publié]
 
+### Corrigé
+- **Suricata** : `suricata-update` est un paquet séparé sous Debian/Ubuntu/Parrot et n'était pas installé par le module (aucune règle, service en échec). Le module l'installe, la vue indique la cause exacte et propose l'interface réseau réelle quand `af-packet` pointe vers une interface inexistante (`eth0` par défaut), et le bouton « METTRE À JOUR LES RÈGLES » explique ce qui manque.
+
+### Sécurité
+- **Tests des garde-fous de `sonar-incident` en CI** (`tests/incident/`, 17 tests) : adresses protégées jamais bloquées (y compris sous forme IPv6 mappée), bornes de durée, environnement ignoré par un vrai root, livraison de rapport sans suivi de lien symbolique.
+
 ### Documentation
 - README (FR et EN) : section **Bibliothèque de modules** réécrite par catégorie, avec niveau d'importance, risque, ce que chaque module lit/écrit et le partage de données ; la version anglaise n'avait pas cette section.
 

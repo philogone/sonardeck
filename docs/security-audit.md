@@ -63,7 +63,7 @@ SONAR_MODULES_DIR=modules python3 gui/sonar-modules doctor
 
 1. Corriger R-04/R-05 (actions polkit plus fines, génération sûre de la ligne `Exec`).
 2. Épingler les actions CI par empreinte et signer les versions.
-3. Tests automatisés des garde-fous de `sonar-incident` (adresses protégées, formes IPv6) en CI.
+3. ~~Tests automatisés des garde-fous de `sonar-incident` en CI.~~ **Fait** ([`tests/incident/`](../tests/incident/test_guardrails.py), 17 tests : adresses protégées — machine, passerelle, DNS, Wazuh, NetBird, endpoint WireGuard —, formes IPv6 mappée/zone, bornes de durée, `env` ignoré par un vrai root, livraison de rapport face à des liens symboliques). Un sabotage volontaire de chacun de ces garde-fous fait échouer les tests.
 4. **Recherche d'un relecteur indépendant.** Les rapports sont reçus via [`SECURITY.md`](../SECURITY.md).
 
 > **Note (postérieure à cette passe)** : `sonar-honeypot`, objet des constats F-06 et du risque R-07, a été supprimé au profit d'[OpenCanary](https://github.com/thinkst/opencanary) intégré par le module `opencanary`. Les modules `opencanary` et `crowdsec` (installations tierces) n'ont pas encore fait l'objet d'une passe d'audit.
