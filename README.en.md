@@ -35,7 +35,7 @@ SONAR DECK is a set of scripts and a desktop UI for **Parrot OS / Debian** that:
 | **Exclusive modes** | `DIRECT` / `VPN` / `TOR`: enabling one cleanly stops the others. Privilege elevation through `pkexec` (polkit) with strictly validated arguments. |
 | **Connection radar** | Radius = protection level (`LAN` / `SECURE` / `EXPOSED`), angle = service type. Connections leaving **outside the tunnel** while the VPN is up are flagged red (leak). |
 | **Intrusion dial** | 0–100 score: `CALM` / `PROBED` / `HOSTILE`. Detects inbound probes, port scans, authentication failures; lists sources and **exposed listening ports**. |
-| **Desktop widget** | Transparent, borderless, below all windows, click-through, started at login. |
+| **Desktop widget** | Transparent, borderless, below all windows, **interactive on its buttons only** (`CONSOLE` opens the full window, modes, incident response, modules, radar list); clicks elsewhere are meant to pass through to the desktop (compositor-dependent, verify on yours), started at login. |
 | **Web dashboard** | `http://127.0.0.1:8787` (loopback only), same look, zero dependencies. |
 | **Local AI** | [Ollama](https://ollama.com) bound to `127.0.0.1:11434`, model sized to RAM (`qwen2.5-coder:7b` or `:3b`). |
 | **Reliable deployment** | Verified steps, detailed log, backups, retry / skip / abort prompts, final report. |

@@ -52,7 +52,7 @@ Les règles autorisent DHCP et la découverte de voisins IPv6. Si vous avez modi
 
 ### Le widget ne réagit pas aux clics
 
-Normal : il est volontairement insensible aux clics. Pour l'interface interactive, utilisez la console (menu « SONAR DECK »). Pour l'arrêter : `pkill -f 'sonar-deck-gui.py --widget'`.
+Seuls ses **boutons** captent la souris (`CONSOLE`, `P1 / P3`, modes, réponse à incident, modules, radar) ; le reste est censé laisser passer les clics. Si un bouton ne répond pas, ouvrez la console complète (menu « SONAR DECK ») et signalez le cas dans une issue avec votre bureau et son compositeur. Pour arrêter le widget : `pkill -f 'sonar-deck-gui.py --widget'`.
 
 ### La fenêtre d'authentification ne s'affiche pas lors d'une bascule
 

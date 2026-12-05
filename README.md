@@ -68,7 +68,7 @@ SONAR DECK est un ensemble de scripts et d'une interface de bureau pour **Parrot
 | **Modes exclusifs** | `DIRECT` / `VPN` / `TOR` : activer l'un coupe proprement les autres (aucune règle contradictoire). Élévation via `pkexec` (polkit), arguments validés strictement. |
 | **Radar de connexions** | Rayon = niveau de protection (`LAN` / `SECURE` / `EXPOSED`), angle = type de service. Les connexions qui sortent **hors tunnel** alors que le VPN est actif sont signalées en rouge (fuite). |
 | **Cadran d'intrusion** | Score 0–100 : `CALM` / `PROBED` / `HOSTILE`. Détecte sondes entrantes, scans de ports, échecs d'authentification. Liste des sources et des **ports exposés**. |
-| **Widget de bureau** | Fenêtre transparente, sans bordure, derrière les autres fenêtres, insensible aux clics, lancée à l'ouverture de session. |
+| **Widget de bureau** | Fenêtre transparente, sans bordure, derrière les autres fenêtres, **interactive sur ses boutons uniquement** (le reste laisse passer les clics), lancée à l'ouverture de session. |
 | **Tableau de bord web** | `http://127.0.0.1:8787` (loopback uniquement), même esthétique, sans dépendance. |
 | **IA locale** | [Ollama](https://ollama.com) lié à `127.0.0.1:11434`, modèle dimensionné selon la RAM (`qwen2.5-coder:7b` ou `:3b`). |
 | **Déploiement fiable** | Étapes vérifiées, journal détaillé, sauvegardes, reprise (`r`éessayer / `s`kipper / `a`rrêter), bilan final. |
@@ -173,7 +173,7 @@ La fenêtre de la console s'adapte à la taille de l'écran (4 colonnes, défile
 
 - Le panneau **MODULES** liste chaque module avec son état (`●` activé, `○` disponible, `·` outil manquant) et un bouton **ACTIVER / DÉSACTIVER / INSTALLER** (confirmation affichant ce que le module touche, puis authentification polkit). Les modules activés remontent leur état en une ligne.
 - Le panneau **IA LOCALE** parle à [Ollama](https://ollama.com) sur `127.0.0.1` uniquement : question libre, bouton **ANALYSER LA MENACE** (envoie à l'IA locale le contexte du cadran : sources, scans, ports exposés — rien ne quitte la machine) et **TERMINAL** (`ollama run`). Il n'apparaît utilisable que si Ollama et un modèle sont présents.
-- Le **widget** transparent est insensible aux clics (c'est ce qui le rend transparent) : il *affiche* les modules activés, les boutons sont dans la console.
+- Le **widget** transparent est **interactif sur ses boutons** : `CONSOLE` (ouvre la fenêtre complète), `P1 / P3`, sélecteur de mode, `BLOQUER / CAPTURE / RAPPORT`, liste des connexions (clic sur le radar) et boutons des modules activés. Seules ces zones captent la souris ; le reste du widget laisse passer les clics vers le bureau.
 
 ### Réponse à incident (modules `incident` + `honeypot`)
 
@@ -335,7 +335,7 @@ Le panneau liste aussi les **ports exposés** (sockets en écoute hors loopback)
 
 - transparente (fonds à ~55 % d'opacité, texte avec halo pour rester lisible sur un fond d'écran) ;
 - sans bordure, hors barre des tâches, **derrière toutes les fenêtres**, visible sur tous les bureaux ;
-- **insensible aux clics** : le bureau reste utilisable en dessous ;
+- **interactive sur ses seuls boutons** (`CONSOLE`, `P1 / P3`, modes, réponse à incident, modules, radar) ; ailleurs les clics sont censés traverser vers le bureau (comportement dépendant du compositeur : à vérifier sur votre bureau) ;
 - placée en haut à droite de l'écran principal.
 
 Arrêt : `pkill -f 'sonar-deck-gui.py --widget'`. Démarrage automatique : `~/.config/autostart/sonar-deck-widget.desktop`.

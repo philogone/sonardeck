@@ -7,6 +7,9 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Le 
 ### Ajouté (console)
 - **Liste du sonar** : un clic sur le radar ouvre une fenêtre listant les connexions par zone (FUITE / EXPOSED / SECURE / LAN) avec code couleur et libellé, mise à jour en direct.
 
+### Modifié (widget)
+- Le widget est **interactif sur ses boutons** : `CONSOLE` (ouvre la fenêtre complète), `P1 / P3`, sélecteur de mode, BLOQUER / CAPTURE / RAPPORT, liste des connexions (clic sur le radar) et boutons des modules ; les clics ailleurs sont destinés à traverser vers le bureau (non vérifié sur tous les compositeurs).
+
 ### Corrigé
 - La console dépassait la hauteur de l'écran : mise en page en 4 colonnes, taille calée sur la zone de travail de l'écran, défilement si nécessaire.
 - Journal du honeypot illisible par la console.

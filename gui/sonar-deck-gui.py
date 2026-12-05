@@ -5,7 +5,7 @@ Lecture seule en utilisateur ; les bascules DIRECT / VPN / TOR passent par
 `pkexec /usr/local/bin/sonar-mode` (authentification KDE/polkit).
 Usage : sonar-deck-gui.py [--widget | --demo | --selftest | --screenshot FICHIER.png]
   --demo   : données synthétiques (captures d'écran, démonstration, aucune requête réseau)
-  --widget : fond de bureau transparent, sans bordure, sans clic (style conky / BGInfo)
+  --widget : fond de bureau transparent, sans bordure, clics traversants sauf sur les boutons (style conky / BGInfo)
 """
 import sys as _sys, os as _os
 if "--widget" in _sys.argv:                      # XWayland : position, "below" et click-through fiables
@@ -986,16 +986,33 @@ def main():
             self.provider.load_from_data((colors + CSS_BODY + extra).encode())
 
         def on_realize_widget(self, _w):
+            self.update_input_shape()
+            GLib.timeout_add_seconds(2, self.update_input_shape)   # suit les changements de taille / de panneaux
+
+        def update_input_shape(self):
+            """Widget transparent aux clics, SAUF sur les zones interactives (bouton P1/P3, radar)."""
             gw = self.get_window()
-            if gw is not None:
-                gw.set_pass_through(True)                      # click-through : le bureau reste utilisable
-                gw.input_shape_combine_region(cairo.Region(), 0, 0)
+            if gw is None:
+                return True
+            region = cairo.Region()
+
+            def walk(w):
+                if isinstance(w, (Gtk.Button, Gtk.ComboBox)) or w is self.radar:
+                    if w.get_mapped():
+                        pos = w.translate_coordinates(self, 0, 0)
+                        if pos:
+                            region.union(cairo.Region(cairo.RectangleInt(pos[0], pos[1], w.get_allocated_width(), w.get_allocated_height())))
+                elif isinstance(w, Gtk.Container):
+                    w.foreach(walk)
+            walk(self)
+            gw.input_shape_combine_region(region, 0, 0)
+            return True
 
         def fit_widget(self):
             """Compacte le widget et, s'il dépasse encore ~70 % de la hauteur de l'écran, masque les panneaux secondaires."""
             mon = Gdk.Display.get_default().get_primary_monitor() or Gdk.Display.get_default().get_monitor(0)
             self.insets = panel_insets()
-            limit = min(int(mon.get_geometry().height * 0.78), mon.get_geometry().height - self.insets["top"] - self.insets["bottom"] - 40)
+            limit = min(int(mon.get_geometry().height * 0.92), mon.get_geometry().height - self.insets["top"] - self.insets["bottom"] - 40)
             for part in (self.mod_panel, self.svc_panel):                      # du moins au plus important
                 if self.get_preferred_height()[1] <= limit:
                     break
@@ -1012,6 +1029,21 @@ def main():
             ins = getattr(self, "insets", None) or {"top": 0, "right": 0}
             self.move(geo.x + geo.width - w - 24 - ins["right"], geo.y + ins["top"] + 16)
             return False
+
+        def open_console(self, *_):
+            """Ouvre la console complète (fenêtre) dans un processus séparé ; une seule à la fois."""
+            proc = getattr(self, "console_proc", None)
+            if proc is not None and proc.poll() is None:
+                self.log_action("la console est déjà ouverte")
+                return
+            env = dict(os.environ)
+            env.pop("GDK_BACKEND", None)                  # le widget force x11 ; la console utilise le backend natif
+            try:
+                self.console_proc = subprocess.Popen(
+                    [sys.executable, os.path.abspath(__file__)] + (["--demo"] if DEMO else []),
+                    env=env, start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            except OSError as e:
+                self.log_action("ouverture de la console impossible : %s" % e)
 
         def toggle_phosphor(self, *_):
             self.palette = "P3" if self.palette == "P1" else "P1"
@@ -1083,17 +1115,22 @@ def main():
             title = Gtk.Label(label="[ SONAR DECK // WIREFRAME ]" + ("  — DEMO DATA" if DEMO else ""), xalign=0)
             title.get_style_context().add_class("big")
             self.clock = Gtk.Label(label="--:--:--")
-            phos = Gtk.Button(label="P1 / P3")
+            phos = self.phos = Gtk.Button(label="P1 / P3")
+            phos.set_tooltip_text("Phosphore vert / ambre")
             phos.connect("clicked", self.toggle_phosphor)
             hb.pack_start(title, True, True, 0)
             hb.pack_end(phos, False, False, 0)
+            self.console_btn = Gtk.Button(label="CONSOLE")
+            self.console_btn.set_tooltip_text("Ouvrir la console complète (fenêtre)")
+            self.console_btn.connect("clicked", self.open_console)
+            hb.pack_end(self.console_btn, False, False, 0)
             hb.pack_end(self.clock, False, False, 8)
             top.pack_start(hb, False, False, 0)
             root.pack_start(top, False, False, 0)
 
             cols = Gtk.Box(spacing=8, homogeneous=False)
             root.pack_start(cols, True, True, 0)
-            left = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+            left = self.left_col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
             mid = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
             right = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
             left.set_size_request(320, -1)
@@ -1340,6 +1377,7 @@ def main():
                 self.radar_win.present()
                 return
             w = Gtk.Window(title="SONAR // LISTE DES CONNEXIONS", transient_for=self)
+            w.set_keep_above(True)
             w.set_default_size(1000, 560)
             box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
             box.set_border_width(10)
@@ -1499,7 +1537,7 @@ def main():
                 st.set_ellipsize(3)
                 st.get_style_context().add_class("dim")
                 row.pack_start(st, True, True, 0)
-                if not self.is_widget:
+                if True:
                     act = "disable" if m["state"] == "activé" else "enable"
                     can = m["state"] in ("activé", "disponible") or (m["state"] == "indisponible" and bool(m["apt"]))
                     txt = "DÉSACTIVER" if act == "disable" else ("INSTALLER" if m["state"] == "indisponible" else "ACTIVER")
@@ -1527,6 +1565,7 @@ def main():
         def confirm(self, text):
             dlg = Gtk.MessageDialog(transient_for=self, flags=0, message_type=Gtk.MessageType.WARNING,
                                     buttons=Gtk.ButtonsType.OK_CANCEL, text=text)
+            dlg.set_keep_above(True)
             ok = dlg.run() == Gtk.ResponseType.OK
             dlg.destroy()
             return ok
@@ -1609,7 +1648,7 @@ def main():
             self.mod_ok_caps = d["caps"]["polkit"]
             if d["modules"] != self.mod_cur:
                 self.rebuild_modules(d["modules"])
-            self.ir_box.set_visible(not self.is_widget and d["caps"].get("incident", False) and d["threat"]["sensor"])
+            self.ir_box.set_visible(d["caps"].get("incident", False) and d["threat"]["sensor"])
             if d["service_list"] != self.svc_cur:
                 self.rebuild_services(d["service_list"])
             for key, b in self.mode_btns.items():
@@ -1711,6 +1750,9 @@ def main():
     widget = "--widget" in sys.argv
     win = Deck(widget=widget)
     win.show_all()
+    if not widget:
+        win.console_btn.hide()
+        win.console_btn.set_no_show_all(True)
     if "--screenshot" in sys.argv:                  # rendu direct de la fenêtre (docs), indépendant du focus
         out = sys.argv[sys.argv.index("--screenshot") + 1]
 
@@ -1740,8 +1782,10 @@ def main():
                 return False
             GLib.timeout_add(6000, shot_list)
     if widget:
-        win.list_btn.hide()
-        for part in (win.mode_panel, win.right_col, win.log_panel):
+        win.mode_panel.get_parent().remove(win.mode_panel)        # le sélecteur de mode passe sous le radar
+        win.left_col.pack_start(win.mode_panel, False, False, 0)
+        win.mode_panel.show_all()
+        for part in (win.right_col, win.log_panel):
             part.hide()
         win.resize(800, 10)
         GLib.timeout_add(600, win.place_widget)
