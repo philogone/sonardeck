@@ -69,7 +69,7 @@ SONAR DECK est un ensemble de scripts et d'une interface de bureau pour **Debian
 |---|---|
 | **Kill-switch VPN** | Table nftables dédiée `sonar_fw`, politique `drop` en sortie. Seuls passent : le tunnel `wg*`, le LAN, DHCP, et les `Endpoint` WireGuard (IP + port exacts). Le DNS (53/853) est bloqué hors tunnel : pas de fuite DNS. |
 | **`kvpn`** | Assistant en ligne de commande : `list`, `import`, `up`, `down`, `status`, `fw on/off/status`, `check`. Import des `.conf`, normalisation des noms d'interface, extraction automatique des ports d'`Endpoint`. |
-| **Modes exclusifs** | `DIRECT` / `VPN` / `TOR` : activer l'un coupe proprement les autres (aucune règle contradictoire). Élévation via `pkexec` (polkit), arguments validés strictement. |
+| **Modes exclusifs** | `DIRECT` / `VPN` / `TOR` : activer l'un coupe proprement les autres (aucune règle contradictoire). Élévation via `pkexec` (polkit), arguments validés strictement ; **retirer** la protection (`DIRECT`, `TOR`) exige une authentification à chaque fois, l'armer (`VPN`) non. |
 | **Radar de connexions** | Rayon = niveau de protection (`LAN` / `SECURE` / `EXPOSED`), angle = type de service. Les connexions qui sortent **hors tunnel** alors que le VPN est actif sont signalées en rouge (fuite). |
 | **Cadran d'intrusion** | Score 0–100 : `CALM` / `PROBED` / `HOSTILE`. Détecte sondes entrantes, scans de ports, échecs d'authentification. Liste des sources et des **ports exposés**. |
 | **Widget de bureau** | Fenêtre transparente, sans bordure, derrière les autres fenêtres, **interactive sur ses boutons uniquement** (le reste laisse passer les clics), lancée à l'ouverture de session. |

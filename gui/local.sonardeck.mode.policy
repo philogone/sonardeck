@@ -4,14 +4,25 @@
 <policyconfig>
   <vendor>SONAR DECK</vendor>
   <action id="local.sonardeck.mode">
-    <description>Changer le mode réseau SONAR DECK (DIRECT / VPN / TOR)</description>
-    <message>Authentification requise pour changer le mode réseau (VPN, Tor, kill-switch)</message>
+    <description>Changer le mode réseau SONAR DECK vers DIRECT / TOR (retire la protection VPN)</description>
+    <message>Authentification requise pour retirer le kill-switch / changer le mode réseau (DIRECT, Tor)</message>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/local/bin/sonar-mode</annotate>
+    <annotate key="org.freedesktop.policykit.exec.allow_gui">true</annotate>
+  </action>
+  <action id="local.sonardeck.mode.arm">
+    <description>Armer ou rafraîchir la protection SONAR DECK (VPN + kill-switch)</description>
+    <message>Authentification requise pour activer le VPN et le kill-switch</message>
     <defaults>
       <allow_any>no</allow_any>
       <allow_inactive>no</allow_inactive>
       <allow_active>auth_admin_keep</allow_active>
     </defaults>
-    <annotate key="org.freedesktop.policykit.exec.path">/usr/local/bin/sonar-mode</annotate>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/local/bin/sonar-mode-arm</annotate>
     <annotate key="org.freedesktop.policykit.exec.allow_gui">true</annotate>
   </action>
   <action id="local.sonardeck.incident">

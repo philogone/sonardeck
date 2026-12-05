@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# sonar-mode-arm — sous-ensemble « sûr » de sonar-mode, appelé en root par pkexec.
+# N'accepte que les actions qui ARMENT ou rafraîchissent la protection (vpn <profil>, profiles) ;
+# tout ce qui la retire (direct, tor, newid) passe par sonar-mode, authentifié à chaque fois (voir SECURITY / audit R-04).
+set -uo pipefail
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+[ "$EUID" -eq 0 ] || { echo "sonar-mode-arm : root requis." >&2; exit 1; }
+case "${1:-}" in
+    vpn)      [ "$#" -eq 2 ] || { echo "usage : sonar-mode-arm vpn <profil>" >&2; exit 2; } ;;
+    profiles) [ "$#" -eq 1 ] || { echo "usage : sonar-mode-arm profiles" >&2; exit 2; } ;;
+    *)        echo "sonar-mode-arm : « ${1:-}» refusé (utilisez sonar-mode, avec authentification)." >&2; exit 2 ;;
+esac
+exec /usr/local/bin/sonar-mode "$@"

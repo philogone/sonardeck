@@ -29,6 +29,7 @@ import urllib.request
 import cairo
 
 MODE_HELPER = "/usr/local/bin/sonar-mode"
+MODE_ARM_HELPER = "/usr/local/bin/sonar-mode-arm"   # vpn / profiles : n'ARME que la protection (auth gardée ~5 min)
 INCIDENT = "/usr/local/bin/sonar-incident"
 MODULES_BIN = "/usr/local/bin/sonar-modules"
 VIEW_BIN = "/usr/local/bin/sonar-module-view"
@@ -2048,6 +2049,8 @@ def main():
             if DEMO:
                 self.log_action("(demo) action ignorée : " + label)
                 return
+            if helper == MODE_HELPER and args and args[0] in ("vpn", "profiles") and os.path.exists(MODE_ARM_HELPER):
+                helper = MODE_ARM_HELPER        # seules les actions qui arment la protection bénéficient de la fenêtre d'authentification
             self.set_busy(True, "WORKING: " + label)
             self.log_action("> " + label)
 

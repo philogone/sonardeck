@@ -72,7 +72,7 @@ Bascule **exclusive**, sérialisée par un verrou (`flock /run/sonar-mode.lock`)
 | `newid` | `anonsurf changeid` (si Tor actif) |
 | `profiles` | rafraîchit `/etc/sonar-deck/profiles.list` |
 
-Le nom de profil est validé (`^[a-zA-Z0-9_=+.-]{1,15}$`) **et** doit correspondre à un fichier de `/etc/wireguard`. Politique polkit : action `local.sonardeck.mode`, `auth_admin_keep` (authentification administrateur, mémorisée quelques minutes), limitée au chemin `/usr/local/bin/sonar-mode`.
+Le nom de profil est validé (`^[a-zA-Z0-9_=+.-]{1,15}$`) **et** doit correspondre à un fichier de `/etc/wireguard`. Politique polkit en **deux actions** : `local.sonardeck.mode.arm` (`auth_admin_keep`, mémorisée quelques minutes) limitée à `/usr/local/bin/sonar-mode-arm`, qui n'accepte que `vpn <profil>` et `profiles` (donc des actions qui *arment* la protection) ; et `local.sonardeck.mode` (`auth_admin`, **à chaque fois**) limitée à `/usr/local/bin/sonar-mode`, pour `direct`, `tor` et `newid`, c'est-à-dire tout ce qui retire le kill-switch. Un processus qui profiterait d'une authentification mémorisée ne peut donc pas désarmer la protection.
 
 ### `gui/sonar-events` et `gui/watch.nft`
 

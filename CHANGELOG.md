@@ -8,6 +8,8 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Le 
 - **Suricata** : `suricata-update` est un paquet séparé sous Debian/Ubuntu/Parrot et n'était pas installé par le module (aucune règle, service en échec). Le module l'installe, la vue indique la cause exacte et propose l'interface réseau réelle quand `af-packet` pointe vers une interface inexistante (`eth0` par défaut), et le bouton « METTRE À JOUR LES RÈGLES » explique ce qui manque.
 
 ### Sécurité
+- **Polkit : retirer la protection exige une authentification à chaque fois** (F-08). Nouveau helper `sonar-mode-arm` (`vpn`, `profiles`, authentification mémorisée) ; `direct`, `tor` et `newid` passent par `sonar-mode`, action `auth_admin`. Auparavant une authentification valide ~5 min permettait de désarmer le kill-switch sans invite.
+- Lanceurs `.desktop` : chemin du `$HOME` correctement échappé (F-09) ; l'autostart du widget passe par `sonar-deck-widget-start`.
 - **Tests des garde-fous de `sonar-incident` en CI** (`tests/incident/`, 17 tests) : adresses protégées jamais bloquées (y compris sous forme IPv6 mappée), bornes de durée, environnement ignoré par un vrai root, livraison de rapport sans suivi de lien symbolique.
 
 ### Documentation

@@ -25,6 +25,8 @@
 | F-04 | Moyenne | `sonar-modules` | Les hooks `enable.sh` / `disable.sh` s'exécutaient en root sans vérifier la propriété des fichiers. | Pour root : le dossier des modules, chaque module et chaque hook doivent appartenir à root et ne pas être inscriptibles par d'autres. |
 | F-05 | Basse | `sonar-incident` | Une adresse IPv6 avec zone (`fe80::1%eth0`) était acceptée. | Refusée. |
 | F-06 | Basse | `sonar-honeypot` | Journal non borné ; une seule source pouvait occuper toutes les connexions. | Rotation à 20 Mo ; 5 connexions simultanées max par source. |
+| F-08 | Moyenne | Polkit (modes réseau) | `auth_admin_keep` s'appliquait à *toutes* les bascules : pendant ~5 min après une authentification, un processus de la session pouvait passer en `direct` (retirer le kill-switch) sans nouvelle invite. | Séparation en deux actions : `sonar-mode-arm` (`vpn`, `profiles`, authentification mémorisée) et `sonar-mode` (`direct`, `tor`, `newid`, authentification **à chaque fois**). |
+| F-09 | Basse | `gui/install.sh` | La ligne `Exec` des lanceurs `.desktop` était bâtie avec le chemin du `$HOME` sans échappement : espace, apostrophe ou `$` la cassait. | Citation conforme à la spécification freedesktop et lanceur d'autostart sans chemin en dur ; vérifié par relecture GLib avec un `$HOME` piégé. |
 | F-07 | Info | divers | MD5 utilisé pour une couleur (non sécuritaire) ; `journalctl` sans chemin absolu dans un service root. | `usedforsecurity=False` ; chemin absolu. |
 
 ## Examiné, sans constat
@@ -44,8 +46,6 @@
 | R-01 | Hooks WireGuard | `PostUp`/`PreUp` d'un profil s'exécutent en **root** via `wg-quick`. Un avertissement est affiché à l'import ; n'importez que des profils de confiance. |
 | R-02 | `events.log` lisible par tous | Peut contenir des adresses et des noms d'utilisateur. À restreindre sur une machine multi-utilisateurs. |
 | R-03 | Installation d'Ollama | Le script officiel est téléchargé et exécuté en root (étape facultative). |
-| R-04 | Polkit `auth_admin_keep` (modes réseau) | Une authentification valide ~5 min : un processus de la session pourrait rebasculer le mode sans nouvelle invite pendant ce délai. Les actions `incident` et `modules` exigent une authentification à chaque fois. |
-| R-05 | Lancement automatique du widget | La ligne `Exec` est construite avec le chemin du `$HOME` : un chemin contenant une apostrophe la casserait (pas d'élévation, mais échec). |
 | R-06 | Kill-switch | Non vérifié formellement ; fuites possibles aux marges (voir *Limites connues*). Testez avec `sudo kvpn check`. |
 | R-07 | Honeypot | Écoute sur toutes les interfaces (par conception), ports non privilégiés, sans privilèges, sans connexion sortante. |
 | R-08 | Chaîne d'approvisionnement | Les actions GitHub de la CI sont référencées par étiquette (`@v4`) et non par empreinte ; pas de versions signées. |
@@ -61,7 +61,7 @@ SONAR_MODULES_DIR=modules python3 gui/sonar-modules doctor
 
 ## Suite
 
-1. Corriger R-04/R-05 (actions polkit plus fines, génération sûre de la ligne `Exec`).
+1. ~~Corriger R-04/R-05~~ **Fait** (F-08, F-09).
 2. Épingler les actions CI par empreinte et signer les versions.
 3. ~~Tests automatisés des garde-fous de `sonar-incident` en CI.~~ **Fait** ([`tests/incident/`](../tests/incident/test_guardrails.py), 17 tests : adresses protégées — machine, passerelle, DNS, Wazuh, NetBird, endpoint WireGuard —, formes IPv6 mappée/zone, bornes de durée, `env` ignoré par un vrai root, livraison de rapport face à des liens symboliques). Un sabotage volontaire de chacun de ces garde-fous fait échouer les tests.
 4. **Recherche d'un relecteur indépendant.** Les rapports sont reçus via [`SECURITY.md`](../SECURITY.md).

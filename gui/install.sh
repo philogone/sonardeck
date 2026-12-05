@@ -32,12 +32,13 @@ python3 -c "import gi; gi.require_version('Gtk','3.0'); from gi.repository impor
     || { echo "GTK3 pour Python absent : apt install python3-gi gir1.2-gtk-3.0 python3-gi-cairo" >&2; exit 1; }
 
 # --- validations avant toute installation
-bash -n "$SRC/sonar-mode"
+bash -n "$SRC/sonar-mode"; bash -n "$SRC/sonar-mode-arm"
 python3 -I -m py_compile "$SRC/sonar-deck-gui.py" "$SRC/sonar-events"; rm -rf "$SRC/__pycache__"
 if [ "$HAVE_NFT" = 1 ]; then "$NFT" -c -f "$SRC/watch.nft" || { echo "watch.nft invalide." >&2; exit 1; }; fi
 
 # --- helper root + polkit
 install -m 755 -o root -g root "$SRC/sonar-mode" /usr/local/bin/sonar-mode
+install -m 755 -o root -g root "$SRC/sonar-mode-arm" /usr/local/bin/sonar-mode-arm
 install -m 755 -o root -g root "$SRC/sonar-events" /usr/local/bin/sonar-events
 if [ "$HAVE_POLKIT" = 1 ]; then
     install -d -m 755 /usr/share/polkit-1/actions
@@ -115,12 +116,18 @@ BIN="$HOME_DIR/.local/bin"; APPS="$HOME_DIR/.local/share/applications"; AUTO="$H
 runuser -u "$U" -- mkdir -p "$BIN" "$APPS" "$AUTO"
 install -m 755 -o "$U" -g "$G" "$SRC/sonar-deck-gui.py" "$BIN/sonar-deck-gui.py"
 
+# Exec= d'un fichier .desktop : un argument contenant espace, apostrophe, $, ` ou \ doit être entre guillemets
+# doubles avec ces caractères échappés (spéc. freedesktop), puis % doublé. Sinon un $HOME exotique casse le lanceur.
+desk_quote() { local a=$1; a=${a//\\/\\\\\\\\}; a=${a//\"/\\\\\"}; a=${a//\`/\\\\\`}; a=${a//\$/\\\\\$}; a=${a//%/%%}; printf '"%s"' "$a"; }
+GUI_Q="$(desk_quote "$BIN/sonar-deck-gui.py")"
+START_Q="$(desk_quote "$BIN/sonar-deck-widget-start")"
+
 cat > "$APPS/sonar-deck.desktop" <<DESK
 [Desktop Entry]
 Type=Application
 Name=SONAR DECK
 Comment=SONAR DECK // WIREFRAME — console (VPN / Tor / kill-switch / intrusions)
-Exec=/usr/bin/python3 $BIN/sonar-deck-gui.py
+Exec=/usr/bin/python3 $GUI_Q
 Icon=network-vpn
 Terminal=false
 Categories=Network;System;Security;
@@ -131,7 +138,7 @@ cat > "$APPS/sonar-deck-widget.desktop" <<DESK
 Type=Application
 Name=SONAR DECK (widget bureau)
 Comment=Widget transparent en fond de bureau
-Exec=/usr/bin/python3 $BIN/sonar-deck-gui.py --widget
+Exec=/usr/bin/python3 $GUI_Q --widget
 Icon=network-vpn
 Terminal=false
 Categories=Network;System;Security;
@@ -140,11 +147,18 @@ chown "$U:$G" "$APPS/sonar-deck.desktop" "$APPS/sonar-deck-widget.desktop"
 chmod 644 "$APPS/sonar-deck.desktop" "$APPS/sonar-deck-widget.desktop"
 
 if [ "${NO_AUTOSTART:-0}" != "1" ]; then
+    # lanceur sans chemin en dur : aucun échappement de $HOME nécessaire côté shell
+    cat > "$BIN/sonar-deck-widget-start" <<'LAUNCH'
+#!/bin/sh
+sleep 8
+exec /usr/bin/python3 "$(dirname "$0")/sonar-deck-gui.py" --widget
+LAUNCH
+    chown "$U:$G" "$BIN/sonar-deck-widget-start"; chmod 755 "$BIN/sonar-deck-widget-start"
     cat > "$AUTO/sonar-deck-widget.desktop" <<DESK
 [Desktop Entry]
 Type=Application
 Name=SONAR DECK widget
-Exec=sh -c 'sleep 8; exec /usr/bin/python3 $BIN/sonar-deck-gui.py --widget'
+Exec=$START_Q
 Terminal=false
 X-GNOME-Autostart-enabled=true
 DESK
