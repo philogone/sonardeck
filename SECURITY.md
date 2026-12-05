@@ -31,6 +31,10 @@ Hors périmètre : les failles des logiciels tiers (WireGuard, nftables, Tor, an
 - Un profil WireGuard peut contenir des hooks (`PostUp`…) exécutés en root par `wg-quick` : n'importez que des profils de confiance.
 - L'installateur d'Ollama est téléchargé depuis `ollama.com` et exécuté en root.
 
+## Audit
+
+Une première revue interne est publiée dans [`docs/security-audit.md`](docs/security-audit.md) (constats corrigés, risques résiduels). Elle n'est pas indépendante.
+
 ## Versions prises en charge
 
 Le projet est en **bêta** : seul le dernier commit de la branche `main` reçoit des correctifs.

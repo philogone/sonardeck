@@ -14,7 +14,7 @@ Merci de votre intérêt ! Les issues, retours de test et pull requests sont les
 
 - **Module de réponse à incident** (à l'étude) : blocage temporaire d'une source (avec garde-fous : passerelle, DNS, serveur Wazuh et hôtes NetBird jamais bloqués), capture des paquets de l'incident, honeypot **à faible interaction** et tarpit, identification **passive** de la source (whois / ASN / DNS inverse), et **rapport d'incident** exploitable (chronologie, indicateurs de compromission, correspondance MITRE ATT&CK).
   *Hors périmètre, par principe :* toute action offensive envers un tiers (« hack back »). Elle est illégale dans la plupart des juridictions et frappe souvent des machines innocentes (adresses usurpées, hôtes compromis).
-- **Audit de sécurité du code** (avant toute version stable) : composants privilégiés, entrées non fiables, fuites du kill-switch. Les relecteurs sécurité sont particulièrement bienvenus.
+- **Audit de sécurité du code** : passe n°1 interne faite ([`docs/security-audit.md`](docs/security-audit.md)) ; un **relecteur indépendant** est recherché avant toute version stable. Les relecteurs sécurité sont particulièrement bienvenus.
 - Test et validation du mode TOR avec un mesh NetBird.
 - Autres environnements de bureau pour le widget.
 

@@ -410,7 +410,7 @@ Signalement de vulnérabilité : voir [`SECURITY.md`](SECURITY.md).
 
 - Module de réponse à incident : **livré en bêta** (voir ci-dessus) ; à venir : redirection de ports vers le honeypot, export STIX, intégration Wazuh.
   *Hors périmètre, par principe :* toute action offensive envers un tiers (« hack back »).
-- **Audit de sécurité du code** (priorité avant toute version stable) : revue des composants privilégiés (`sonar-mode`, `sonar-incident`, `kvpn`, politique polkit), des entrées non fiables (journaux, profils WireGuard, noms de fichiers) et des fuites du kill-switch ; résultats publiés dans `docs/`.
+- **Audit de sécurité du code** : passe n°1 (revue interne) **réalisée**, résultats dans [`docs/security-audit.md`](docs/security-audit.md) (7 constats corrigés, risques résiduels listés). À venir : tests automatisés des garde-fous en CI, et recherche d'un **relecteur indépendant** avant toute version stable.
 - Validation du mode TOR avec un mesh NetBird.
 - Autres environnements de bureau pour le widget.
 
@@ -427,6 +427,7 @@ Ne sont **pas** touchés : les profils WireGuard (`/etc/wireguard`), Ollama et s
 
 | Document | Contenu |
 |---|---|
+| [`docs/security-audit.md`](docs/security-audit.md) | Audit de sécurité interne : constats corrigés, risques résiduels |
 | [`docs/architecture.md`](docs/architecture.md) | Composants, flux de données, services systemd, fichiers |
 | [`docs/kill-switch.md`](docs/kill-switch.md) | Règles nftables ligne par ligne, NetBird, DNS, IPv6, cas limites |
 | [`docs/threat-monitor.md`](docs/threat-monitor.md) | Capteurs, modèle de score, réglages, faux positifs |

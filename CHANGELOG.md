@@ -4,6 +4,12 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Le 
 
 ## [Non publié]
 
+### Sécurité
+- **Audit de code, passe n°1** ([`docs/security-audit.md`](docs/security-audit.md)) : garde-fous de `sonar-incident` (IPv6 mappée, zones), livraison de rapport sans suivi de lien symbolique, un vrai root ignore l'environnement, vérification de propriété des modules avant exécution des hooks, plafonds du honeypot.
+
+### Ajouté
+- **Menu de choix des modules** à l'installation (`sonar-modules wizard`) : explication de chaque module, indicateur d'importance (RECOMMANDÉ / UTILE / AVANCÉ), détails `?N`, installation apt à la demande ; non interactif : `SONAR_MODULES=a,b` ou `none`.
+
 ### Ajouté
 - **Bibliothèque de modules activables** (`modules/`) et CLI `sonar-modules` (`list`, `info`, `enable`, `disable`, `status`, `doctor`) : manifestes TOML déclaratifs (risque, lectures, écritures, réseau), confirmation avant activation, installation apt optionnelle, gabarit `_template`, validation en CI. Modules : `fail2ban`, `lynis`, `nmap-self`, `ufw`, `arpwatch`, `apparmor`, `auditd`, `suricata`, `rkhunter`, `chkrootkit`, `clamav`, `aide`, `incident`, `honeypot`.
 - **Réponse à incident** : `sonar-incident` (blocage temporaire avec garde-fous, capture limitée à la source, identification passive, rapport JSON/MD/HTML avec MITRE ATT&CK), `sonar-honeypot` (leurre à faible interaction + tarpit), boutons BLOQUER / CAPTURE / RAPPORT dans le cadran, action polkit dédiée. Aucune contre-attaque.

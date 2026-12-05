@@ -144,7 +144,7 @@ Report vulnerabilities as described in [`SECURITY.md`](SECURITY.md).
 ## Roadmap
 
 - **Incident-response modules** (`incident`, `honeypot`) — shipped as beta: temporary block with safeguards (never gateway, DNS, Wazuh, NetBird, VPN endpoints), packet capture, low-interaction honeypot/tarpit, passive identification (reverse DNS, whois) and a JSON/Markdown/HTML report with MITRE ATT&CK mapping; see `sonar-incident --help` and `sonar-modules info incident`. *Out of scope by design:* any offensive action against a third party ("hack back").
-- **Security audit of the code** (priority before any stable release): review of privileged components (`sonar-mode`, `sonar-incident`, `kvpn`, polkit policy), untrusted inputs (logs, WireGuard profiles, file names) and kill-switch leaks; findings published in `docs/`.
+- **Security audit of the code:** first pass (internal review) **done**, see [`docs/security-audit.md`](docs/security-audit.md) (7 findings fixed, residual risks listed, in French). Next: automated guard-rail tests in CI and an **independent reviewer** before any stable release.
 - Validate TOR mode alongside a NetBird mesh; more desktop environments for the widget.
 
 ## Uninstall
@@ -158,7 +158,7 @@ WireGuard profiles, Ollama and its models, installed packages, anonsurf and NetB
 
 ## Documentation
 
-[`docs/architecture.md`](docs/architecture.md) · [`docs/kill-switch.md`](docs/kill-switch.md) · [`docs/threat-monitor.md`](docs/threat-monitor.md) · [`docs/troubleshooting.md`](docs/troubleshooting.md) · [`CONTRIBUTING.md`](CONTRIBUTING.md) · [`CHANGELOG.md`](CHANGELOG.md)
+[`docs/security-audit.md`](docs/security-audit.md) · [`docs/architecture.md`](docs/architecture.md) · [`docs/kill-switch.md`](docs/kill-switch.md) · [`docs/threat-monitor.md`](docs/threat-monitor.md) · [`docs/troubleshooting.md`](docs/troubleshooting.md) · [`CONTRIBUTING.md`](CONTRIBUTING.md) · [`CHANGELOG.md`](CHANGELOG.md)
 
 ## License
 
