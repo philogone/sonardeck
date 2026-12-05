@@ -463,6 +463,10 @@ def main(argv):
     pos = [a for i, a in enumerate(rest) if not a.startswith("--") and (i == 0 or not rest[i - 1].startswith("--"))]
     if c == "blocked":
         return cmd_blocked()
+    if c == "protected":                         # « adresse<TAB>raison » : sert aussi à l'allowlist CrowdSec
+        for a, why in sorted(protected_addresses().items(), key=lambda kv: (kv[0].version, kv[0].packed)):
+            print(f"{a}\t{why}")
+        return
     if not pos:
         die("adresse IP manquante.")
     ip = parse_ip(pos[0])

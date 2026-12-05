@@ -190,6 +190,22 @@ class Guardrails(unittest.TestCase):
             os.geteuid = saved
 
 
+class ProtectedCommand(unittest.TestCase):
+    """`sonar-incident protected` alimente l'allowlist CrowdSec : elle doit lister tout ce dont dépend la connexion."""
+
+    def test_lists_vital_addresses(self):
+        from contextlib import redirect_stdout
+        out = io.StringIO()
+        with FakeSystem(), redirect_stdout(out):
+            si.main(["protected"])
+        rows = dict(line.split("\t") for line in out.getvalue().splitlines())
+        for addr, why in ((GW4, "passerelle"), (GW6, "passerelle"), (DNS4, "DNS"), (WAZUH, "Wazuh"),
+                          (NETBIRD, "NetBird"), (WGEP, "WireGuard")):
+            self.assertIn(addr, rows)
+            self.assertIn(why, rows[addr])
+        self.assertTrue(all("\t" not in k for k in rows))
+
+
 class Environment(unittest.TestCase):
     def test_real_root_ignores_environment(self):     # F-03
         saved = (si.real_root, os.environ.get("SONAR_IR_DIR"))

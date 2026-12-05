@@ -176,7 +176,7 @@ Report vulnerabilities as described in [`SECURITY.md`](SECURITY.md).
 ## Roadmap
 
 - **Incident-response modules** (`incident`, `opencanary`) — shipped as beta: temporary block with safeguards (never gateway, DNS, Wazuh, NetBird, VPN endpoints), packet capture, decoy services via the established [OpenCanary](https://github.com/thinkst/opencanary) (instead of a home-made honeypot), passive identification (reverse DNS, whois) and a JSON/Markdown/HTML report with MITRE ATT&CK mapping; see `sonar-incident --help` and `sonar-modules info incident`. *Out of scope by design:* any offensive action against a third party ("hack back").
-- **Security audit of the code:** first pass (internal review) **done**, see [`docs/security-audit.md`](docs/security-audit.md) (9 findings fixed, residual risks listed, in French); guard-rail tests now run in CI. Next: audit the `opencanary` and `crowdsec` modules and an **independent reviewer** before any stable release.
+- **Security audit of the code:** passes 1 (gui, deployment) and 2 (`opencanary` and `crowdsec` modules), internal reviews, **done**, see [`docs/security-audit.md`](docs/security-audit.md) (13 findings fixed, residual risks listed, in French); guard-rail tests run in CI. Next: an **independent reviewer** before any stable release.
 - **`identity` module** (planned): random MAC and no DHCP hostname via NetworkManager (reversible), plus an "identity" check in the console (MAC, hostname, timezone/locale vs exit IP, IPv6, DNS). Explicit limit: it does not hide accounts or the browser fingerprint.
 - Validate TOR mode alongside a NetBird mesh; more desktop environments for the widget.
 

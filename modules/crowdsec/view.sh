@@ -13,4 +13,14 @@ elif command -v cscli >/dev/null 2>&1; then
     echo; echo "== Décisions en cours (10)"; cscli decisions list -l 10 2>&1 | head -16
     echo; echo "== Dernières alertes (10)"; cscli alerts list -l 10 2>&1 | head -16
 fi
+if [ "$(id -u)" = 0 ] && command -v cscli >/dev/null 2>&1 && [ -x /usr/local/bin/sonar-incident ]; then
+    # une adresse dont dépend la connexion ne doit JAMAIS être dans les décisions (le bouncer jette ses paquets)
+    BAD=""
+    for ip in $(/usr/local/bin/sonar-incident protected 2>/dev/null | cut -f1); do
+        d="$(cscli decisions list --ip "$ip" -o json 2>/dev/null)"
+        case "$d" in ""|null|"[]") ;; *) BAD="$BAD $ip" ;; esac
+    done
+    if [ -n "$BAD" ]; then ko "adresse(s) vitale(s) bloquée(s) par CrowdSec :$BAD (passerelle, DNS, VPN ou NetBird : connexion à risque ; sudo cscli decisions delete --ip <adresse> et mettre à jour CrowdSec >= 1.6.8 pour les allowlists)"
+    else ok "aucune adresse vitale (passerelle, DNS, VPN, NetBird) dans les décisions"; fi
+fi
 nft list tables 2>/dev/null | grep -qi crowdsec && ok "règles nftables du bouncer chargées" || info "règles nftables non visibles (root requis)"

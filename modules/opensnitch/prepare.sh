@@ -1,7 +1,7 @@
 #!/bin/sh
 # OpenSnitch n'est pas dans tous les dépôts. Nous ne téléchargeons PAS de binaire à votre place :
 # si le paquet manque, on explique comment l'obtenir depuis la page officielle des versions.
-if apt-cache policy opensnitch 2>/dev/null | grep -q 'Candidate: [0-9]'; then
+if LC_ALL=C apt-cache policy opensnitch 2>/dev/null | grep -q 'Candidate: [0-9]'; then
     exit 0
 fi
 cat >&2 <<'MSG'

@@ -35,7 +35,7 @@ cat > /etc/opencanaryd/opencanary.conf <<'CONF'
     "class": "PyLogger",
     "kwargs": {
       "formatters": { "plain": { "format": "%(message)s" } },
-      "handlers": { "file": { "class": "logging.FileHandler", "filename": "/var/log/opencanary/opencanary.log" } }
+      "handlers": { "file": { "class": "logging.handlers.RotatingFileHandler", "filename": "/var/log/opencanary/opencanary.log", "maxBytes": 5242880, "backupCount": 3 } }
     }
   }
 }
@@ -62,9 +62,22 @@ PrivateTmp=yes
 PrivateDevices=yes
 ProtectKernelTunables=yes
 ProtectControlGroups=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+ProcSubset=pid
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
 RestrictAddressFamilies=AF_INET AF_INET6
 CapabilityBoundingSet=
 MemoryMax=256M
+TasksMax=128
+LimitNOFILE=1024
 Restart=on-failure
 
 [Install]
