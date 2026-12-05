@@ -160,6 +160,16 @@ sudo sonar-modules disable lynis
 | `ufw` · `arpwatch` · `apparmor` · `auditd` · `suricata` | détection | passif | État affiché dans la console |
 | `rkhunter` · `chkrootkit` · `clamav` · `aide` | intégrité | passif | État / dernier contrôle |
 
+### Indicateur de connexion sécurisée
+
+En haut de la console **et du widget**, un verdict en clair dit si votre connexion est protégée **à cet instant** : `CONNEXION SÉCURISÉE` (VPN actif, kill-switch armé, aucune connexion hors tunnel), `CONNEXION ANONYMISÉE` (Tor actif et sortie Tor confirmée), `PROTÉGÉ, MAIS PAS VERROUILLÉ`, `FUITE DÉTECTÉE`, `HORS LIGNE — VERROUILLÉ` ou `NON PROTÉGÉ`. Chaque verdict s'accompagne d'une forme (■ ▲ ✖) et de la liste des contrôles `[ OK ]` / `[ KO ]` qui l'ont produit (la couleur n'est jamais seule).
+
+**Limites, par honnêteté** : le verdict repose sur l'état *local* observé (tunnel, kill-switch, connexions vues, confirmation de sortie Tor). Il ne prouve pas l'anonymat absolu. Un VPN **sécurise** (chiffre, masque votre IP aux sites) mais votre fournisseur voit votre trafic : seul **Tor** anonymise, et encore pas contre un adversaire global. Il ne voit pas non plus ce que fait un programme qui contourne le système réseau.
+
+### Voir un module : santé et données
+
+Dans le panneau **MODULES**, cliquez sur le nom d'un module (ou **VOIR**) : une fenêtre affiche ses **contrôles de santé** (`[ OK ]` / `[ATTENTION]` / `[ KO ]`, avec la cause quand un service est en échec : dernières lignes du journal) puis **ses données** (alertes Suricata, avertissements rkhunter, indice Lynis, décisions CrowdSec, contacts OpenCanary, ports à l'écoute…). Les modules qui ont une action à la demande ajoutent un bouton (`METTRE À JOUR LES RÈGLES`, `LANCER UN CONTRÔLE`, `LANCER UN AUDIT`…), exécuté avec authentification. En ligne de commande : `sudo sonar-modules view suricata` / `sudo sonar-modules check rkhunter`. La lecture passe par un lanceur dédié (`sonar-module-view`, action polkit mémorisée, lecture seule). Votre propre module : ajoutez `view.sh` (lignes `OK|WARN|KO|INFO texte` puis données) et, si utile, `check.sh`.
+
 ### Liste du sonar (clic sur le radar)
 
 Cliquez sur le **radar** (ou sur « LISTE DES CONNEXIONS ») : une fenêtre affiche toutes les connexions, **triées et colorées par zone du cadran**, et mise à jour en direct. La couleur s'accompagne toujours d'un libellé.

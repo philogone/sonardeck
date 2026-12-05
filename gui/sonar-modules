@@ -6,6 +6,8 @@
   sonar-modules enable <nom> [-y] [--install]
   sonar-modules disable <nom>
   sonar-modules status [--json]     état + ligne de statut des modules activés (sans privilèges)
+  sonar-modules view <nom>          santé + données du module (OK/WARN/KO puis texte) ; plus complet en root
+  sonar-modules check <nom>         contrôle à la demande (analyse), root requis, peut être long
   sonar-modules doctor              valide tous les manifestes
   sonar-modules wizard [--select a,b | --recommended | --none | --list]
                                     menu interactif de choix des modules (appelé par gui/install.sh)
@@ -90,12 +92,14 @@ def validate(m, dirname):
     for k in ("requires_commands", "requires_units", "apt", "reads", "writes"):
         if k in m and not (isinstance(m[k], list) and all(isinstance(x, str) for x in m[k])):
             errs.append(f"{k} doit être une liste de chaînes")
+    if "check_label" in m and not (isinstance(m["check_label"], str) and len(m["check_label"]) <= 32):
+        errs.append("check_label : chaîne de 32 caractères max")
     if "data_sharing" in m and not isinstance(m["data_sharing"], str):
         errs.append("data_sharing doit être une chaîne")
     for k in ("network", "needs_root"):
         if k in m and not isinstance(m[k], bool):
             errs.append(f"{k} doit être un booléen")
-    for h in ("prepare.sh", "enable.sh", "disable.sh", "status.sh"):
+    for h in ("prepare.sh", "enable.sh", "disable.sh", "status.sh", "view.sh", "check.sh"):
         p = os.path.join(m["_dir"], h)
         if os.path.exists(p) and not os.access(p, os.X_OK):
             errs.append(f"{h} doit être exécutable")
@@ -155,7 +159,10 @@ def rows(with_status):
         st = state_of(m)
         res.append({"name": m["name"], "title": m.get("title", ""), "category": m.get("category", ""),
                     "risk": m.get("risk", ""), "importance": m.get("importance", ""), "why": m.get("why", ""), "apt": m.get("apt", []), "state": st, "missing": [] if m.get("_broken") else missing(m),
-                    "status": status_line(m) if with_status and st == "activé" else ""})
+                    "status": status_line(m) if with_status and st == "activé" else "",
+                    "has_view": os.path.isfile(os.path.join(m["_dir"], "view.sh")),
+                    "has_check": os.path.isfile(os.path.join(m["_dir"], "check.sh")),
+                    "check_label": m.get("check_label", "LANCER UN CONTRÔLE")})
     return res
 
 
@@ -336,6 +343,46 @@ def cmd_wizard(args):
             print(f"     IGNORÉ : {e}")
 
 
+def _run_script(m, script, timeout, stream):
+    p = os.path.join(m["_dir"], script)
+    if not os.path.isfile(p):
+        return None
+    if real_root() and not (trusted(m["_dir"]) and trusted(p)):
+        sys.exit(f"{script} non fiable (propriétaire/permissions) : refusé.")
+    try:
+        r = subprocess.run([p], cwd="/", timeout=timeout, stdin=subprocess.DEVNULL,
+                           stdout=None if stream else subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
+    except subprocess.TimeoutExpired:
+        return "KO délai dépassé (%d s)\n" % timeout
+    return None if stream else r.stdout
+
+
+def cmd_view(name):
+    """Santé (lignes OK/WARN/KO/INFO) puis données. Lecture seule ; les hooks lisent des journaux, rien n'est modifié."""
+    m = load(name)
+    if state_of(m) != "activé":
+        print(f"INFO module non activé (état : {state_of(m)})")
+        if missing(m):
+            print("INFO manque : " + ", ".join(missing(m)))
+        return
+    out = _run_script(m, "view.sh", 45, False)
+    if out is None:
+        print("INFO ce module n'a pas de vue détaillée.")
+        out = status_line(m) or ""
+    sys.stdout.write(out[:60000])
+    if os.geteuid() != 0:
+        print("\nINFO exécuté sans privilèges : certaines données (journaux root) peuvent manquer.")
+
+
+def cmd_check(name):
+    need_root()
+    m = load(name)
+    if state_of(m) != "activé":
+        sys.exit("module non activé.")
+    if _run_script(m, "check.sh", 1800, True) is None and not os.path.isfile(os.path.join(m["_dir"], "check.sh")):
+        sys.exit("ce module n'a pas de contrôle à la demande.")
+
+
 def cmd_disable(name):
     need_root()
     m = load(name)
@@ -361,13 +408,15 @@ def main(argv):
         print(__doc__); return
     c, rest = argv[0], argv[1:]
     arg = next((a for a in rest if not a.startswith("-")), "")
-    if c in ("info", "enable", "disable") and not NAME_RE.match(arg):
+    if c in ("info", "enable", "disable", "view", "check") and not NAME_RE.match(arg):
         sys.exit("nom de module invalide ou manquant.")
     if c == "list": cmd_list(rest)
     elif c == "status": cmd_list(rest, with_status=True)
     elif c == "info": cmd_info(arg)
     elif c == "enable": cmd_enable(arg, rest)
     elif c == "disable": cmd_disable(arg)
+    elif c == "view": cmd_view(arg)
+    elif c == "check": cmd_check(arg)
     elif c == "doctor": cmd_doctor()
     elif c == "wizard": cmd_wizard(rest)
     else: sys.exit(f"commande inconnue : {c}")

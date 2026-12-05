@@ -12,7 +12,7 @@ G="$(id -gn "$U")"
 HOME_DIR="$(getent passwd "$U" | cut -d: -f6)"
 SRC="$(cd "$(dirname "$0")" && pwd)"
 
-for f in sonar-mode sonar-events sonar-deck-gui.py watch.nft local.sonardeck.mode.policy; do
+for f in sonar-mode sonar-events sonar-module-view sonar-deck-gui.py watch.nft local.sonardeck.mode.policy; do
     [ -f "$SRC/$f" ] || { echo "Fichier manquant : $SRC/$f" >&2; exit 1; }
 done
 # --- composants OPTIONNELS : leur absence réduit les fonctions, jamais l'installation
@@ -47,6 +47,7 @@ fi
 # --- capteur d'intrusion : table nft passive + extracteur d'événements
 # --- bibliothèque de modules activables (sonar-modules)
 install -m 755 -o root -g root "$SRC/sonar-modules" /usr/local/bin/sonar-modules
+install -m 755 -o root -g root "$SRC/sonar-module-view" /usr/local/bin/sonar-module-view
 install -m 755 -o root -g root "$SRC/sonar-incident" /usr/local/bin/sonar-incident
 rm -rf /usr/local/share/sonar-deck/modules
 install -d -m 755 -o root -g root /usr/local/share/sonar-deck

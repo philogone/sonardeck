@@ -11,3 +11,4 @@ reads       = ["/var/log/rkhunter.log (si lisible)"]
 writes      = []
 network     = false
 needs_root  = false
+check_label = "LANCER UN CONTRÔLE"

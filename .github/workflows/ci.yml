@@ -18,12 +18,12 @@ jobs:
 
       - name: Syntaxe Bash
         run: |
-          for f in deploy/sonar-deck-deploy.sh gui/install.sh gui/sonar-mode uninstall.sh; do
+          for f in deploy/sonar-deck-deploy.sh gui/install.sh gui/sonar-mode gui/sonar-module-view uninstall.sh; do
             bash -n "$f"
           done
 
       - name: ShellCheck
-        run: shellcheck -S warning deploy/sonar-deck-deploy.sh gui/install.sh gui/sonar-mode uninstall.sh
+        run: shellcheck -S warning deploy/sonar-deck-deploy.sh gui/install.sh gui/sonar-mode gui/sonar-module-view uninstall.sh
 
       - name: Extraire et vérifier kvpn et le tableau de bord web (embarqués dans le déploiement)
         run: |

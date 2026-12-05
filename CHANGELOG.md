@@ -4,6 +4,10 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Le 
 
 ## [Non publié]
 
+### Ajouté (visibilité)
+- **Indicateur de connexion sécurisée** (console et widget) : verdict en clair (sécurisée / anonymisée / pas verrouillée / fuite / hors ligne / non protégée) avec la liste des contrôles ; limites documentées (un VPN sécurise, seul Tor anonymise).
+- **Fenêtre par module** : clic sur un module (ou `VOIR`) pour sa santé (OK / ATTENTION / KO, avec la cause d'un échec) et ses données ; `sonar-modules view|check`, hooks `view.sh` / `check.sh`, lanceur `sonar-module-view` avec action polkit `local.sonardeck.modules.view` (lecture seule, mémorisée). Vues écrites pour les 16 modules ; actions à la demande pour Suricata (règles), rkhunter, chkrootkit, Lynis, ClamAV, AIDE. L'essai sur un poste réel a déjà révélé un Suricata en échec (règles absentes, interface inexistante).
+
 ### Ajouté
 - **Test de fuite du kill-switch** (`tests/leak/`) : les règles réelles de `kvpn fw render` sont chargées dans des espaces réseau jetables face à un faux Internet ; vérifie IPv4/IPv6, DNS (y compris vers le LAN), port exact de l'Endpoint, trafic entrant et retour à la normale. Exécuté en CI ; un sabotage volontaire est bien détecté.
 - **Paquet `.deb`** (`packaging/build-deb.sh`, workflow `release` sur tag `v*`) : copie les fichiers dans `/usr/share/sonar-deck` et fournit `sonar-deck-setup` / `sonar-deck-deploy` / `sonar-deck-uninstall` ; rien n'est activé automatiquement.

@@ -11,3 +11,4 @@ reads       = ["état des services clamav"]
 writes      = []
 network     = false
 needs_root  = false
+check_label = "ANALYSER /home"

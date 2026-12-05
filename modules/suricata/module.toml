@@ -12,3 +12,4 @@ reads       = ["/var/log/suricata/fast.log (si lisible)"]
 writes      = []
 network     = false
 needs_root  = false
+check_label = "METTRE À JOUR LES RÈGLES"

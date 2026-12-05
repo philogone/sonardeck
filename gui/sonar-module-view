@@ -1,0 +1,9 @@
+#!/bin/bash
+# Lanceur root minimal pour la VUE d'un module (lecture seule), avec sa propre autorisation polkit mémorisée
+# (local.sonardeck.modules.view) : ouvrir une fenêtre de module ne redemande pas le mot de passe à chaque fois.
+# Il ne fait QUE : sonar-modules view <nom valide>. Activer/désactiver/contrôler passe par sonar-modules (autre action).
+set -eu
+[[ "${1:-}" =~ ^[a-z0-9][a-z0-9-]{0,31}$ ]] || { echo "nom de module invalide" >&2; exit 2; }
+[ "$#" -eq 1 ] || { echo "usage : sonar-module-view <module>" >&2; exit 2; }
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+exec /usr/bin/python3 -I /usr/local/bin/sonar-modules view "$1"

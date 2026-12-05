@@ -31,6 +31,15 @@ import cairo
 MODE_HELPER = "/usr/local/bin/sonar-mode"
 INCIDENT = "/usr/local/bin/sonar-incident"
 MODULES_BIN = "/usr/local/bin/sonar-modules"
+VIEW_BIN = "/usr/local/bin/sonar-module-view"
+HEALTH = {"OK": ("#39ff14", "  OK  "), "WARN": ("#ffb000", "ATTENTION"), "KO": ("#ff453a", "  KO  "), "INFO": ("#4dd0e1", " INFO ")}
+DEMO_VIEW = {
+    "suricata": ("OK service actif\nOK 41873 règles chargées\nOK interface écoutée : wlan0\nOK 1284503 paquets analysés\nINFO 3 alerte(s) au total\n\n"
+                 "== Signatures les plus fréquentes\n      2 ET SCAN Suspicious inbound to PostgreSQL port 5432\n      1 SURICATA STREAM reassembly overlap\n\n"
+                 "== 15 dernières alertes\n12/05/2026-14:02:11  [**] [1:2010939:3] ET SCAN Suspicious inbound to PostgreSQL port 5432 [**] {TCP} 203.0.113.77:51514 -> 192.0.2.10:5432"),
+    "rkhunter": ("WARN dernier contrôle il y a 31 h\nWARN 2 avertissement(s) : à examiner (certains sont de faux positifs courants)\n\n== Avertissements\n"
+                 "Warning: The command '/usr/bin/lwp-request' has been replaced by a script\nWarning: Hidden file found: /etc/.updated"),
+}
 OLLAMA_URL = "http://127.0.0.1:11434"   # IA locale : jamais d'autre hôte
 AI_SYSTEM = ("Tu es l'assistant de sécurité local de SONAR DECK. Réponds en français, de façon concise et concrète. "
              "Tu aides à comprendre des sondes réseau, scans et échecs d'authentification, et proposes des mesures DÉFENSIVES "
@@ -535,7 +544,9 @@ class DemoCollector(Collector):
             "service_list": [(u, l) for u, l in DEFAULT_SERVICES],
             "ai_models": ["qwen2.5-coder:7b"],
             "modules": [
-                {"name": "opencanary", "title": "OpenCanary : pièges réseau (honeypot)", "risk": "local", "apt": [], "state": "activé", "missing": [], "status": "actif — 12 évènement(s)"},
+                {"name": "opencanary", "title": "OpenCanary : pièges réseau (honeypot)", "risk": "local", "apt": [], "has_view": True, "has_check": False, "state": "activé", "missing": [], "status": "actif — 12 évènement(s)"},
+                {"name": "suricata", "title": "Suricata : détection d'intrusion réseau (IDS)", "risk": "passive", "apt": [], "state": "activé", "missing": [], "has_view": True, "has_check": True, "check_label": "METTRE À JOUR LES RÈGLES", "status": "actif — 3 alertes"},
+                {"name": "rkhunter", "title": "rkhunter : recherche de rootkits", "risk": "passive", "apt": [], "state": "activé", "missing": [], "has_view": True, "has_check": True, "check_label": "LANCER UN CONTRÔLE", "status": "dernier contrôle : il y a 31 h"},
                 {"name": "fail2ban", "title": "Fail2ban : bannissement des brute-force", "risk": "local", "apt": ["fail2ban"], "state": "indisponible", "missing": ["fail2ban-client"], "status": ""},
                 {"name": "lynis", "title": "Lynis : score de durcissement", "risk": "passive", "apt": ["lynis"], "state": "activé", "missing": [], "status": "indice de durcissement : 71/100"},
                 {"name": "nmap-self", "title": "Nmap : auditer ses propres ports", "risk": "audit", "apt": ["nmap"], "state": "disponible", "missing": [], "status": ""}],
@@ -563,6 +574,42 @@ SECTORS_DEMO = ["WEB", "DNS", "SSH", "SYS", "OTHER"]
 
 
 # ------------------------------------------------------------------ widgets --
+def secure_status(d):
+    """Verdict de protection de la connexion à cet instant, d'après l'état LOCAL observé.
+    Retourne (niveau ok|warn|crit, titre, détail, [(OK|WARN|KO|INFO, texte), ...]).
+    Honnêteté : un VPN SÉCURISE (chiffre, masque l'IP) mais n'ANONYMISE pas face au fournisseur ; seul Tor anonymise."""
+    mode, ip = d["mode"], d.get("ip", "?")
+    leaks = sum(1 for b in d.get("blips", []) if b.get("leak"))
+    chk = []
+    if mode == "TOR":
+        chk.append(("OK", "Trafic acheminé par Tor (anonsurf actif)"))
+        if d.get("is_tor") is True:
+            chk.append(("OK", "Sortie Tor confirmée par check.torproject.org"))
+            return ("ok", "CONNEXION ANONYMISÉE", "Trafic acheminé par Tor · sortie Tor confirmée · aucune IP personnelle visible des sites", chk + [("INFO", "IP de sortie : %s" % ip)])
+        chk.append(("WARN", "Sortie Tor NON confirmée (service de vérification injoignable ?)"))
+        return ("warn", "TOR ACTIF — NON CONFIRMÉ", "Tor est lancé mais la sortie n'a pas pu être vérifiée", chk + [("INFO", "IP de sortie : %s" % ip)])
+    if mode == "VPN":
+        chk.append(("OK", "Tunnel chiffré actif (%s)" % (d.get("wg_iface") or "WireGuard")))
+        chk.append(("OK" if d.get("fw_up") else "KO", "Kill-switch armé : une coupure du VPN bloque tout" if d.get("fw_up")
+                    else "Kill-switch NON armé : une coupure du VPN exposerait votre IP réelle"))
+        chk.append(("OK" if not leaks else "KO", "Aucune connexion hors tunnel" if not leaks else "%d connexion(s) hors tunnel (FUITE)" % leaks))
+        chk.append(("INFO", "IP de sortie : %s" % ip))
+        if ip == "OFFLINE":
+            return ("warn", "TUNNEL ACTIF — SANS INTERNET", "Le tunnel est monté mais rien ne sort : vérifiez le fournisseur", chk)
+        if leaks:
+            return ("crit", "FUITE DÉTECTÉE", "%d connexion(s) sortent hors du tunnel alors que le VPN est actif" % leaks, chk)
+        if not d.get("fw_up"):
+            return ("warn", "PROTÉGÉ, MAIS PAS VERROUILLÉ", "Chiffré tant que le VPN tient ; armez le kill-switch (sudo kvpn fw on)", chk)
+        return ("ok", "CONNEXION SÉCURISÉE", "Trafic chiffré par le VPN · IP réelle masquée · le fournisseur VPN voit votre trafic (pas d'anonymat total ; pour cela : mode TOR)", chk)
+    if mode == "LOCKDOWN":
+        return ("warn", "HORS LIGNE — VERROUILLÉ", "Kill-switch armé : aucun trafic ne sort (choisissez VPN ou TOR pour retrouver Internet)",
+                [("OK", "Kill-switch armé : rien ne peut fuiter"), ("WARN", "Aucun tunnel actif : pas de connexion Internet")])
+    if ip == "OFFLINE":
+        return ("warn", "HORS LIGNE", "Pas de connexion Internet détectée", [("INFO", "Mode DIRECT sans réseau")])
+    return ("crit", "NON PROTÉGÉ", "Connexion directe : votre IP réelle est visible de tous les sites et services",
+            [("KO", "Aucun tunnel chiffré"), ("KO", "Aucune protection de l'IP"), ("INFO", "IP visible : %s" % ip)])
+
+
 ZONE_OF = {"LOCAL": "LAN", "LAN": "LAN", "TUNNEL": "SECURE", "MESH": "SECURE", "TOR": "SECURE", "DIRECT": "EXPOSED"}
 # zone du cadran -> (libellé, couleur, rang de tri). La couleur n'est jamais le seul indicateur : le libellé est affiché.
 ZONES = {"LEAK": ("FUITE", "#ff453a", 0), "EXPOSED": ("EXPOSED", "#ffb000", 1),
@@ -1134,6 +1181,22 @@ def main():
             top.pack_start(hb, False, False, 0)
             root.pack_start(top, False, False, 0)
 
+            sp = self.shield_panel = self.panel("")
+            sp.remove(sp.get_children()[0])
+            self.shield_title = Gtk.Label(xalign=0)
+            self.shield_title.set_use_markup(True)
+            self.shield_sub = Gtk.Label(xalign=0)
+            self.shield_sub.set_line_wrap(True)
+            self.shield_sub.get_style_context().add_class("dim")
+            self.shield_checks = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+            sp.pack_start(self.shield_title, False, False, 0)
+            sp.pack_start(self.shield_sub, False, False, 0)
+            if not self.is_widget:
+                sp.pack_start(self.shield_checks, False, False, 2)
+            sp.set_tooltip_text("Verdict calculé d'après l'état local (tunnel, kill-switch, connexions observées, sortie Tor). "
+                                "Il ne prouve pas l'anonymat absolu : un VPN sécurise, seul Tor anonymise.")
+            root.pack_start(sp, False, False, 0)
+
             cols = Gtk.Box(spacing=8, homogeneous=False)
             root.pack_start(cols, True, True, 0)
             left = self.left_col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
@@ -1537,13 +1600,26 @@ def main():
                 row = Gtk.Box(spacing=6)
                 dot = {"activé": "● ", "disponible": "○ ", "indisponible": "· ", "invalide": "! "}.get(m["state"], "")
                 lbl = Gtk.Label(label="%s%s" % (dot, m["name"].upper()), xalign=0)
-                lbl.set_tooltip_text(m["title"] + ("\nmanque : " + ", ".join(m["missing"]) if m["missing"] and m["state"] == "indisponible" else ""))
+                tip = m["title"] + ("\nmanque : " + ", ".join(m["missing"]) if m["missing"] and m["state"] == "indisponible" else "")
                 self.set_cls(lbl, "ok" if m["state"] == "activé" else "dim")
-                row.pack_start(lbl, False, False, 0)
+                if m["state"] == "activé" and m.get("has_view", True):
+                    eb = Gtk.EventBox()
+                    eb.add(lbl)
+                    eb.set_tooltip_text(tip + "\n(clic : santé et données du module)")
+                    eb.connect("button-press-event", lambda _w, _e, mm=m: self.show_module(mm))
+                    row.pack_start(eb, False, False, 0)
+                else:
+                    lbl.set_tooltip_text(tip)
+                    row.pack_start(lbl, False, False, 0)
                 st = Gtk.Label(label=m["status"] if m["state"] == "activé" else "", xalign=1)
                 st.set_ellipsize(3)
                 st.get_style_context().add_class("dim")
                 row.pack_start(st, True, True, 0)
+                if m["state"] == "activé" and m.get("has_view", True):
+                    vb = Gtk.Button(label="VOIR")
+                    vb.set_tooltip_text("Santé et données de ce module")
+                    vb.connect("clicked", lambda _b, mm=m: self.show_module(mm))
+                    row.pack_end(vb, False, False, 0)
                 if True:
                     act = "disable" if m["state"] == "activé" else "enable"
                     can = m["state"] in ("activé", "disponible") or (m["state"] == "indisponible" and bool(m["apt"]))
@@ -1557,6 +1633,191 @@ def main():
                 row.show_all()
                 self.mod_rows.append(row)
             self.mod_empty.set_visible(not shown)
+
+        # ---- fenêtre d'un module : santé (OK / ATTENTION / KO) + données
+        def show_module(self, m):
+            wins = self.__dict__.setdefault("mod_wins", {})
+            if m["name"] in wins:
+                wins[m["name"]]["win"].present()
+                return
+            w = Gtk.Window(title="MODULE // " + m["name"].upper(), transient_for=self)
+            w.set_keep_above(True)
+            w.set_default_size(920, 640)
+            box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+            box.set_border_width(10)
+            head = Gtk.Label(xalign=0)
+            head.set_use_markup(True)
+            head.set_markup("<b>%s</b>" % GLib.markup_escape_text(m["title"]))
+            box.pack_start(head, False, False, 0)
+            summary = Gtk.Label(label="chargement…", xalign=0)
+            box.pack_start(summary, False, False, 0)
+            checks = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3)
+            box.pack_start(checks, False, False, 0)
+            tv = Gtk.TextView()
+            tv.set_editable(False)
+            tv.set_cursor_visible(False)
+            tv.set_monospace(True)
+            tv.set_wrap_mode(Gtk.WrapMode.WORD_CHAR)
+            sw = Gtk.ScrolledWindow()
+            sw.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
+            sw.add(tv)
+            box.pack_start(sw, True, True, 0)
+            bar = Gtk.Box(spacing=8)
+            st = {"win": w, "checks": checks, "summary": summary, "buf": tv.get_buffer(), "busy": False, "m": m}
+            refresh = Gtk.Button(label="RAFRAÎCHIR")
+            refresh.connect("clicked", lambda _b: self.module_load(st))
+            bar.pack_start(refresh, False, False, 0)
+            st["btns"] = [refresh]
+            if m.get("has_check"):
+                cb = Gtk.Button(label=m.get("check_label") or "LANCER UN CONTRÔLE")
+                cb.set_tooltip_text("Action à la demande (droits administrateur, peut durer plusieurs minutes)")
+                cb.connect("clicked", lambda _b: self.module_check(st))
+                bar.pack_start(cb, False, False, 0)
+                st["btns"].append(cb)
+            hint = Gtk.Label(label="Échap : fermer", xalign=1)
+            hint.get_style_context().add_class("dim")
+            bar.pack_end(hint, True, True, 0)
+            box.pack_start(bar, False, False, 0)
+            w.add(box)
+            w.connect("key-press-event", lambda _w, e: w.destroy() if e.keyval == Gdk.KEY_Escape else False)
+            w.connect("destroy", lambda *_: wins.pop(m["name"], None))
+            wins[m["name"]] = st
+            w.show_all()
+            self.module_load(st)
+
+        def module_set_busy(self, st, busy):
+            st["busy"] = busy
+            for b in st["btns"]:
+                b.set_sensitive(not busy)
+
+        def module_load(self, st):
+            if st["busy"]:
+                return
+            name = st["m"]["name"]
+            self.module_set_busy(st, True)
+            st["summary"].set_text("lecture en cours…")
+
+            def work():
+                if DEMO:
+                    out, rc = DEMO_VIEW.get(name, "INFO données de démonstration"), 0
+                else:
+                    cmd = ["pkexec", VIEW_BIN, name] if shutil.which("pkexec") and os.path.exists(VIEW_BIN) else [MODULES_BIN, "view", name]
+                    try:
+                        p = subprocess.run(cmd, capture_output=True, text=True, timeout=70)
+                        out, rc = p.stdout, p.returncode
+                        if rc and not out:
+                            out = p.stderr
+                    except Exception as e:
+                        out, rc = str(e), 1
+                GLib.idle_add(self.module_render, st, out, rc)
+
+            threading.Thread(target=work, daemon=True).start()
+
+        def module_render(self, st, out, rc):
+            if self.mod_wins.get(st["m"]["name"]) is not st:          # fenêtre fermée entre-temps
+                return False
+            for c in st["checks"].get_children():
+                st["checks"].remove(c)
+            levels, text = [], []
+            for line in (out or "").splitlines():
+                key, _, rest = line.partition(" ")
+                if key in HEALTH and rest:
+                    col, lab = HEALTH[key]
+                    row = Gtk.Box(spacing=8)
+                    chip = Gtk.Label()
+                    chip.set_use_markup(True)
+                    chip.set_markup('<span foreground="%s" weight="bold">[%s]</span>' % (col, lab))
+                    msg = Gtk.Label(label=rest, xalign=0)
+                    msg.set_line_wrap(True)
+                    msg.set_selectable(True)
+                    row.pack_start(chip, False, False, 0)
+                    row.pack_start(msg, True, True, 0)
+                    st["checks"].pack_start(row, False, False, 0)
+                    levels.append(key)
+                else:
+                    text.append(line)
+            st["checks"].show_all()
+            if rc in (126, 127) and not levels:
+                verdict, col = "authentification annulée ou refusée", "#ffb000"
+            elif "KO" in levels:
+                verdict, col = "PROBLÈME DÉTECTÉ", "#ff453a"
+            elif "WARN" in levels:
+                verdict, col = "À SURVEILLER", "#ffb000"
+            elif levels:
+                verdict, col = "EN BONNE SANTÉ", "#39ff14"
+            else:
+                verdict, col = "aucune information", "#4dd0e1"
+            st["summary"].set_use_markup(True)
+            st["summary"].set_markup('<span foreground="%s" weight="bold">● %s</span>' % (col, verdict))
+            st["buf"].set_text("\n".join(text).strip() or ("(aucune donnée)" if not (rc in (126, 127)) else out.strip()))
+            self.module_set_busy(st, False)
+            return False
+
+        def module_check(self, st):
+            if st["busy"]:
+                return
+            m = st["m"]
+            if not self.confirm("%s ?\n\nCette action s'exécute avec les droits administrateur et peut durer plusieurs minutes. "
+                                "Le résultat s'affiche ici." % (m.get("check_label") or "Lancer le contrôle")):
+                return
+            self.module_set_busy(st, True)
+            st["summary"].set_text("contrôle en cours… (ne fermez pas la fenêtre)")
+            st["buf"].set_text("")
+
+            def put(line):
+                if self.mod_wins.get(m["name"]) is st:
+                    st["buf"].insert(st["buf"].get_end_iter(), line)
+                return False
+
+            def work():
+                rc = 1
+                if DEMO:
+                    GLib.idle_add(put, "(démo) contrôle simulé : rien n'est exécuté.\n")
+                    rc = 0
+                else:
+                    try:
+                        p = subprocess.Popen(["pkexec", MODULES_BIN, "check", m["name"]], stdout=subprocess.PIPE,
+                                             stderr=subprocess.STDOUT, text=True, errors="replace")
+                        for line in p.stdout:
+                            GLib.idle_add(put, line)
+                        rc = p.wait()
+                    except Exception as e:
+                        GLib.idle_add(put, "erreur : %s\n" % e)
+                    if rc in (126, 127):
+                        GLib.idle_add(put, "authentification annulée ou refusée\n")
+                GLib.idle_add(self.module_check_done, st)
+
+            threading.Thread(target=work, daemon=True).start()
+
+        def module_check_done(self, st):
+            if self.mod_wins.get(st["m"]["name"]) is st:
+                self.module_set_busy(st, False)
+                self.module_load(st)
+            return False
+
+        def update_shield(self, d):
+            lvl, title, sub, checks = secure_status(d)
+            col = {"ok": "#39ff14", "warn": "#ffb000", "crit": "#ff453a"}[lvl]
+            icon = {"ok": "■", "warn": "▲", "crit": "✖"}[lvl]          # forme + libellé en plus de la couleur
+            size = "large" if self.is_widget else "x-large"
+            self.shield_title.set_markup('<span foreground="%s" weight="bold" size="%s">%s %s</span>' % (col, size, icon, GLib.markup_escape_text(title)))
+            self.shield_sub.set_text(sub)
+            key = (lvl, title, tuple(checks))
+            if key == getattr(self, "_shield_key", None) or self.is_widget:
+                self._shield_key = key
+                return
+            self._shield_key = key
+            for c in self.shield_checks.get_children():
+                self.shield_checks.remove(c)
+            for k, txt in checks:
+                row = Gtk.Box(spacing=8)
+                chip = Gtk.Label()
+                chip.set_use_markup(True)
+                chip.set_markup('<span foreground="%s" weight="bold">[%s]</span>' % HEALTH[k])
+                row.pack_start(chip, False, False, 0)
+                row.pack_start(Gtk.Label(label=txt, xalign=0), True, True, 0)
+                self.shield_checks.pack_start(row, False, False, 0)
+            self.shield_checks.show_all()
 
         def on_module(self, _b, m, act):
             if self.busy:
@@ -1694,6 +1955,7 @@ def main():
             self.v_fw.set_text("KILL-SWITCH: ARMED" if d["fw_up"] else "KILL-SWITCH: OPEN")
             self.set_cls(self.v_fw, "ok" if d["fw_up"] else "warn")
             self.v_dns.set_text("%s (%s)" % (d["dns"], d["dns_state"]))
+            self.update_shield(d)
             self.v_ai.set_text("OLLAMA: " + d["ollama"])
             self.set_cls(self.v_ai, "crit" if d["ollama"] == "DOWN" else "dim" if d["ollama"] == "N/A" else "ok")
             for unit, lbl in self.svc.items():
@@ -1778,6 +2040,25 @@ def main():
             Gtk.main_quit()
             return False
         GLib.timeout_add(7000, shot)
+        if "--screenshot-module" in sys.argv:
+            mi = sys.argv.index("--screenshot-module")
+            mname, mout = sys.argv[mi + 1], sys.argv[mi + 2]
+
+            def shot_mod():
+                mm = next(x for x in win.last_d["modules"] if x["name"] == mname)
+                win.show_module(mm)
+                mw = win.mod_wins[mname]["win"]
+                mw.resize(900, 520)
+
+                def grab_m():
+                    w2, h2 = mw.get_allocated_width(), mw.get_allocated_height()
+                    s2 = cairo.ImageSurface(cairo.FORMAT_ARGB32, w2, h2)
+                    mw.draw(cairo.Context(s2))
+                    s2.write_to_png(mout)
+                    return False
+                GLib.timeout_add(1200, grab_m)
+                return False
+            GLib.timeout_add(3500, shot_mod)
         if "--screenshot-list" in sys.argv:
             lout = sys.argv[sys.argv.index("--screenshot-list") + 1]
 
