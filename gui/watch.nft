@@ -1,0 +1,19 @@
+#!/usr/sbin/nft -f
+# SONAR DECK // WIREFRAME — capteur d'intrusion PASSIF (policy accept : ne bloque rien).
+# Journalise (avec limitation de débit) les nouvelles connexions entrantes destinées à cette machine,
+# même quand le kill-switch n'est pas armé. Table dédiée : n'interfère avec aucune autre.
+table inet sonar_watch
+delete table inet sonar_watch
+table inet sonar_watch {
+    chain input {
+        type filter hook input priority -50; policy accept;
+        iif "lo" return
+        iifname "wg*" return
+        iifname "wt0" return
+        fib daddr type != local return
+        ct state new tcp flags & (syn | ack) == syn limit rate 20/second burst 40 packets log prefix "SONAR_PROBE: " level info
+        ct state new meta l4proto udp udp dport != { 67, 68, 137, 138, 546, 547, 1900, 5353, 5355 } limit rate 20/second burst 40 packets log prefix "SONAR_PROBE: " level info
+        icmp type echo-request limit rate 10/second burst 20 packets log prefix "SONAR_PROBE: " level info
+        icmpv6 type echo-request limit rate 10/second burst 20 packets log prefix "SONAR_PROBE: " level info
+    }
+}

@@ -1,0 +1,81 @@
+#!/usr/bin/env bash
+# sonar-mode — bascule EXCLUSIVE DIRECT / VPN / TOR (SONAR DECK // WIREFRAME)
+# Appelé en root par la console GTK via pkexec. Arguments strictement validés.
+#   sonar-mode direct            coupe VPN, Tor et kill-switch
+#   sonar-mode vpn <profil>      coupe Tor, monte WireGuard, arme le kill-switch
+#   sonar-mode tor               coupe VPN et kill-switch, démarre anonsurf
+#   sonar-mode newid             nouvelle identité Tor
+#   sonar-mode profiles          rafraîchit /etc/sonar-deck/profiles.list
+set -uo pipefail
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+KVPN=/usr/local/bin/kvpn
+ETC=/etc/sonar-deck
+
+[ "$EUID" -eq 0 ] || { echo "sonar-mode : root requis (utilise la console ou pkexec)." >&2; exit 1; }
+for c in "$KVPN" /usr/bin/anonsurf /usr/bin/jq; do
+    [ -x "$c" ] || { echo "sonar-mode : composant manquant : $c" >&2; exit 1; }
+done
+
+exec 9>/run/sonar-mode.lock
+flock -n 9 || { echo "Une bascule est déjà en cours."; exit 75; }
+
+say() { echo "[sonar-mode] $*"; }
+tor_active() { anonsurf status --json 2>/dev/null | jq -e '.anonsurf_active == true' >/dev/null 2>&1; }
+
+refresh_profiles() {
+    install -d -m 755 "$ETC"
+    find /etc/wireguard -maxdepth 1 -name '*.conf' -printf '%f\n' 2>/dev/null | sed 's/\.conf$//' | sort > "$ETC/profiles.list.tmp"
+    chmod 644 "$ETC/profiles.list.tmp" && mv -f "$ETC/profiles.list.tmp" "$ETC/profiles.list"
+}
+
+stop_tor() {
+    if tor_active; then
+        say "arrêt d'anonsurf..."
+        anonsurf stop || { say "ÉCHEC : anonsurf stop"; return 1; }
+    fi
+    return 0
+}
+
+MODE="${1:-}"
+case "$MODE" in
+    direct)
+        stop_tor || exit 1
+        say "arrêt du VPN..."; "$KVPN" down
+        say "désarmement du kill-switch..."; "$KVPN" fw off
+        say "mode DIRECT actif (aucune protection)."
+        ;;
+    vpn)
+        PROF="${2:-}"
+        [[ "$PROF" =~ ^[a-zA-Z0-9_=+.-]{1,15}$ ]] || { say "nom de profil invalide."; exit 2; }
+        [ -f "/etc/wireguard/$PROF.conf" ] || { say "profil introuvable : $PROF"; exit 2; }
+        stop_tor || exit 1
+        say "connexion WireGuard : $PROF..."
+        "$KVPN" up "$PROF" || { say "ÉCHEC : kvpn up $PROF (état réseau inchangé côté VPN)."; exit 1; }
+        say "armement du kill-switch..."
+        "$KVPN" fw on || { say "ÉCHEC : kvpn fw on (VPN monté mais kill-switch non armé)."; exit 1; }
+        ip link show "$PROF" >/dev/null 2>&1 || { say "ÉCHEC : interface $PROF absente."; exit 1; }
+        say "mode VPN actif ($PROF) + kill-switch armé."
+        ;;
+    tor)
+        say "arrêt du VPN..."; "$KVPN" down
+        say "pause du kill-switch (anonsurf gère ses propres règles)..."; "$KVPN" fw off
+        say "démarrage d'anonsurf (peut durer ~30 s)..."
+        anonsurf start || { say "ÉCHEC : anonsurf start — retour en DIRECT."; exit 1; }
+        tor_active || { say "ÉCHEC : anonsurf démarré mais inactif."; exit 1; }
+        say "mode TOR actif."
+        ;;
+    newid)
+        tor_active || { say "Tor n'est pas actif."; exit 1; }
+        anonsurf changeid && say "nouvelle identité Tor demandée."
+        ;;
+    profiles)
+        refresh_profiles
+        ;;
+    *)
+        echo "usage : sonar-mode {direct|vpn <profil>|tor|newid|profiles}" >&2
+        exit 2
+        ;;
+esac
+refresh_profiles
+exit 0

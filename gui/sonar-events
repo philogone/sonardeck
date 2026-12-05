@@ -1,0 +1,55 @@
+#!/usr/bin/env python3
+"""sonar-events : extrait du journal les événements de sécurité utiles au deck.
+
+Service root (sonar-events.service). Écrit /run/sonar-deck/events.log, lisible par
+l'utilisateur, sans lui donner accès au journal complet. Ne conserve que :
+  - les lignes noyau SONAR_PROBE / SONAR_IN_DROP / SONAR_OUT_BLOCK / SONAR_DNS_BLOCK
+  - les échecs d'authentification (ssh, sudo, su, login, polkit...)
+Usage : sonar-events            (suit le journal)
+        sonar-events --stdin    (filtre stdin -> stdout, pour test)
+"""
+import os
+import re
+import subprocess
+import sys
+
+OUT_DIR = os.environ.get("SONAR_EVENTS_DIR", "/run/sonar-deck")
+OUT = os.path.join(OUT_DIR, "events.log")
+MAX_BYTES = 400_000
+KEEP_LINES = 200
+PAT = re.compile(
+    r"SONAR_(?:PROBE|IN_DROP|OUT_BLOCK|DNS_BLOCK)"
+    r"|Failed password|Failed publickey|Invalid user|authentication failure|Authentication failure"
+    r"|FAILED LOGIN|maximum authentication attempts|not in the sudoers|incorrect password attempt",
+)
+
+
+def main():
+    if "--stdin" in sys.argv:
+        for line in sys.stdin:
+            if PAT.search(line):
+                sys.stdout.write(line[:400].rstrip() + "\n")
+        return
+
+    os.makedirs(OUT_DIR, mode=0o755, exist_ok=True)
+    os.chmod(OUT_DIR, 0o755)
+    fd = os.open(OUT, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_APPEND, 0o644)
+    os.fchmod(fd, 0o644)
+    proc = subprocess.Popen(
+        ["journalctl", "-f", "-q", "--no-pager", "-o", "short-unix", "-n", "300"],
+        stdout=subprocess.PIPE, text=True, errors="replace", bufsize=1,
+    )
+    for line in proc.stdout:
+        if not PAT.search(line):
+            continue
+        os.write(fd, (line[:400].rstrip() + "\n").encode())
+        if os.fstat(fd).st_size > MAX_BYTES:
+            with open(OUT) as f:
+                tail = f.read().splitlines()[-KEEP_LINES:]
+            os.ftruncate(fd, 0)
+            os.write(fd, ("\n".join(tail) + "\n").encode())
+    sys.exit(proc.wait() or 1)   # journalctl s'est arrêté : systemd relance le service
+
+
+if __name__ == "__main__":
+    main()
