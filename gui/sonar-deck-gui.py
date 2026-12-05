@@ -30,6 +30,12 @@ import cairo
 
 MODE_HELPER = "/usr/local/bin/sonar-mode"
 INCIDENT = "/usr/local/bin/sonar-incident"
+MODULES_BIN = "/usr/local/bin/sonar-modules"
+OLLAMA_URL = "http://127.0.0.1:11434"   # IA locale : jamais d'autre hôte
+AI_SYSTEM = ("Tu es l'assistant de sécurité local de SONAR DECK. Réponds en français, de façon concise et concrète. "
+             "Tu aides à comprendre des sondes réseau, scans et échecs d'authentification, et proposes des mesures DÉFENSIVES "
+             "(blocage, durcissement, signalement). Tu ne proposes jamais de contre-attaque. Les adresses viennent d'un capteur local "
+             "et peuvent être usurpées.")
 KVPN = "/usr/local/bin/kvpn"
 PROFILES_LIST = "/etc/sonar-deck/profiles.list"
 EVENTS = os.environ.get("SONAR_EVENTS", "/run/sonar-deck/events.log")
@@ -253,6 +259,26 @@ class Collector(threading.Thread):
             threading.Thread(target=self._fetch_ip, args=(key,), daemon=True).start()
         return self.ip["val"], self.ip["tor"]
 
+    def ai_models(self):
+        if time.time() - getattr(self, "ai_ts", 0) > 60:
+            try:
+                with NOPROXY.open(OLLAMA_URL + "/api/tags", timeout=1.5) as r:
+                    self.ai_cache = [m["name"] for m in json.loads(r.read(262144)).get("models", [])]
+            except Exception:
+                self.ai_cache = []
+            self.ai_ts = time.time()
+        return getattr(self, "ai_cache", [])
+
+    def modules(self):
+        """État des modules (sans privilèges), mis en cache 20 s."""
+        if time.time() - getattr(self, "mod_ts", 0) > 20:
+            try:
+                self.mod_cache = json.loads(sh([MODULES_BIN, "status", "--json"], timeout=15) or "[]")
+            except ValueError:
+                self.mod_cache = []
+            self.mod_ts = time.time()
+        return getattr(self, "mod_cache", [])
+
     def service_list(self):
         """Services affichés : ceux de DEFAULT_SERVICES réellement installés + ceux du fichier utilisateur."""
         if time.time() - self.svc_ts > 60:
@@ -396,6 +422,8 @@ class Collector(threading.Thread):
         units = [u for u, _ in svc]
         states = (sh(["systemctl", "is-active"] + units).splitlines() + [""] * len(units))[:len(units)] if units else []
         d["service_list"] = svc
+        d["modules"] = self.modules() if os.path.exists(MODULES_BIN) else []
+        d["ai_models"] = self.ai_models()
         d["services"] = {u: states[i] or "unknown" for i, u in enumerate(units)}
         d["fw_up"] = d["services"].get("sonar-fw") == "active"
         d["caps"] = {"incident": os.path.exists(INCIDENT), "helper": os.path.exists(MODE_HELPER), "polkit": shutil.which("pkexec") is not None,
@@ -505,6 +533,12 @@ class DemoCollector(Collector):
             "wg": "WG_UP us-free-137", "wg_up": True, "wg_iface": "us-free-137", "mesh": "MESH_UP wt0",
             "tor": False, "dns_state": "clearnet", "dns": "10.2.0.1",
             "service_list": [(u, l) for u, l in DEFAULT_SERVICES],
+            "ai_models": ["qwen2.5-coder:7b"],
+            "modules": [
+                {"name": "honeypot", "title": "Honeypot : leurre à faible interaction + tarpit", "risk": "local", "apt": [], "state": "activé", "missing": [], "status": "actif — 12 évènement(s)"},
+                {"name": "fail2ban", "title": "Fail2ban : bannissement des brute-force", "risk": "local", "apt": ["fail2ban"], "state": "indisponible", "missing": ["fail2ban-client"], "status": ""},
+                {"name": "lynis", "title": "Lynis : score de durcissement", "risk": "passive", "apt": ["lynis"], "state": "activé", "missing": [], "status": "indice de durcissement : 71/100"},
+                {"name": "nmap-self", "title": "Nmap : auditer ses propres ports", "risk": "audit", "apt": ["nmap"], "state": "disponible", "missing": [], "status": ""}],
             "caps": {"incident": True, "helper": True, "polkit": True, "kvpn": True, "tor": True, "profiles": True},
             "services": {"wazuh-agent": "active", "ollama": "active", "netbird": "active", "tor": "inactive",
                          "sonar-fw": "active", "sonar-deck": "active"},
@@ -829,6 +863,7 @@ window { background-color: @bg; }
 .big { font-size: 15px; font-weight: bold; }
 button { background-image: none; background-color: transparent; border: 1px solid @fg; border-radius: 0; box-shadow: none; text-shadow: none; padding: 5px 12px; }
 button:hover { background-color: @fg; }
+entry { background-image: none; background-color: transparent; border: 1px solid @fg; border-radius: 0; box-shadow: none; caret-color: @fg; padding: 4px 6px; }
 button:hover label { color: @bg; }
 button.active { background-color: @fg; }
 button.active label { color: @bg; font-weight: bold; }
@@ -878,6 +913,7 @@ def main():
             self.palette = "P1"
             self.busy = False
             self.mode_ok = {"direct": True, "vpn": True, "tor": True}
+            self.mod_ok_caps = True
             self.cur_mode = ""
             self.profiles = []
             self.provider = Gtk.CssProvider()
@@ -1096,12 +1132,52 @@ def main():
             p.pack_start(self.svc_empty, False, False, 0)
             mid.pack_start(p, True, True, 0)
 
+            p = self.panel("MODULES  (sonar-modules)")
+            self.mod_panel, self.mod_rows, self.mod_cur = p, [], None
+            self.mod_empty = Gtk.Label(label="bibliothèque de modules non installée (gui/install.sh)", xalign=0)
+            self.mod_empty.get_style_context().add_class("dim")
+            p.pack_start(self.mod_empty, False, False, 0)
+            mid.pack_start(p, False, False, 0)
+
             # -- droite : sockets + action log
             p = self.panel("ACTIVE SOCKETS (ss -tupn)")
             sw, self.sock_buf, _ = self.text_area(200)
             p.pack_start(sw, True, True, 0)
             right.pack_start(p, True, True, 0)
             self.right_col = right
+
+            p = self.panel("IA LOCALE  (Ollama · 127.0.0.1)")
+            self.ai_panel, self.ai_busy, self.ai_hist, self.last_d, self.ai_models_cur = p, False, [], None, None
+            self.ai_note = Gtk.Label(label="Ollama non détecté (facultatif)", xalign=0)
+            self.ai_note.get_style_context().add_class("dim")
+            p.pack_start(self.ai_note, False, False, 0)
+            self.ai_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+            top = Gtk.Box(spacing=6)
+            self.ai_combo = Gtk.ComboBoxText()
+            top.pack_start(self.ai_combo, True, True, 0)
+            self.ai_threat_btn = Gtk.Button(label="ANALYSER LA MENACE")
+            self.ai_threat_btn.set_tooltip_text("Envoie à l'IA LOCALE le contexte du cadran (sources, scans, ports exposés). Rien ne quitte la machine.")
+            self.ai_threat_btn.connect("clicked", self.on_ai_threat)
+            top.pack_start(self.ai_threat_btn, False, False, 0)
+            term = Gtk.Button(label="TERMINAL")
+            term.set_tooltip_text("Ouvre `ollama run` dans un terminal")
+            term.connect("clicked", self.on_ai_terminal)
+            top.pack_start(term, False, False, 0)
+            self.ai_box.pack_start(top, False, False, 0)
+            sw, self.ai_buf, self.ai_view = self.text_area(150)
+            self.ai_view.set_wrap_mode(Gtk.WrapMode.WORD_CHAR)
+            self.ai_box.pack_start(sw, True, True, 0)
+            row = Gtk.Box(spacing=6)
+            self.ai_entry = Gtk.Entry()
+            self.ai_entry.set_placeholder_text("Posez une question à l'IA locale…")
+            self.ai_entry.connect("activate", self.on_ai_send)
+            row.pack_start(self.ai_entry, True, True, 0)
+            self.ai_send_btn = Gtk.Button(label="ENVOYER")
+            self.ai_send_btn.connect("clicked", self.on_ai_send)
+            row.pack_start(self.ai_send_btn, False, False, 0)
+            self.ai_box.pack_start(row, False, False, 0)
+            p.pack_start(self.ai_box, True, True, 0)
+            right.pack_start(p, False, False, 0)
 
             p = self.panel("ACTION LOG")
             sw, self.act_buf, self.act_view = self.text_area(120)
@@ -1185,6 +1261,141 @@ def main():
                 self._last_row.show_all()
             self.svc_empty.set_visible(not lst)
 
+        # ---- IA locale (Ollama sur 127.0.0.1)
+        def ai_append(self, text):
+            self.ai_buf.insert(self.ai_buf.get_end_iter(), text)
+            self.ai_view.scroll_mark_onscreen(self.ai_buf.get_insert())
+            return False
+
+        def ai_ask(self, question, shown=None):
+            model = self.ai_combo.get_active_text()
+            if self.ai_busy or not model:
+                return
+            if DEMO:
+                self.ai_append("> %s\n(demo) IA désactivée.\n\n" % (shown or question)); return
+            self.ai_busy = True
+            self.ai_send_btn.set_sensitive(False)
+            self.ai_threat_btn.set_sensitive(False)
+            self.ai_append("> %s\n" % (shown or question))
+            self.ai_hist.append({"role": "user", "content": question})
+            msgs = [{"role": "system", "content": AI_SYSTEM}] + self.ai_hist[-6:]
+
+            def work():
+                reply = ""
+                try:
+                    req = urllib.request.Request(OLLAMA_URL + "/api/chat", method="POST",
+                                                 headers={"Content-Type": "application/json"},
+                                                 data=json.dumps({"model": model, "messages": msgs, "stream": True}).encode())
+                    with NOPROXY.open(req, timeout=300) as r:
+                        for line in r:
+                            try:
+                                j = json.loads(line)
+                            except ValueError:
+                                continue
+                            tok = (j.get("message") or {}).get("content", "")
+                            if tok:
+                                reply += tok
+                                GLib.idle_add(self.ai_append, tok)
+                            if j.get("done") or len(reply) > 20000:
+                                break
+                except Exception as e:
+                    GLib.idle_add(self.ai_append, "\n[erreur IA locale : %s]" % e)
+                GLib.idle_add(self.ai_done, reply)
+
+            threading.Thread(target=work, daemon=True).start()
+
+        def ai_done(self, reply):
+            if reply:
+                self.ai_hist.append({"role": "assistant", "content": reply})
+            self.ai_append("\n\n")
+            self.ai_busy = False
+            self.ai_send_btn.set_sensitive(True)
+            self.ai_threat_btn.set_sensitive(True)
+            return False
+
+        def on_ai_send(self, _w):
+            q = self.ai_entry.get_text().strip()
+            if q:
+                self.ai_entry.set_text("")
+                self.ai_ask(q[:2000])
+
+        def on_ai_threat(self, _b):
+            d = self.last_d
+            if not d or not d["threat"]["sensor"]:
+                self.ai_append("(aucune donnée du capteur d'intrusion)\n\n"); return
+            t = d["threat"]
+            ctx = ("Niveau %s (score %d/100). Sondes entrantes : %d, sources : %d, échecs d'authentification : %d.\n"
+                   "Sources de scan : %s\nTop sources :\n%s\nPorts exposés : %s\nMode réseau : %s\n"
+                   "Explique ce qui se passe, évalue le risque, et dis-moi quoi faire (défensif uniquement)."
+                   % (t["level"], t["score"], t["probes"], t["sources"], t["auth"], ", ".join(t["scans"]) or "aucune",
+                      "\n".join(t["top"]) or "aucune", ", ".join(t["exposed"]) if isinstance(t["exposed"], list) else t["exposed"] or "aucun",
+                      d["mode"]))
+            self.ai_ask(ctx, shown="analyse de la situation (contexte du cadran)")
+
+        def on_ai_terminal(self, _b):
+            model = self.ai_combo.get_active_text() or ""
+            term = shutil.which("konsole") or shutil.which("x-terminal-emulator") or shutil.which("xterm")
+            if not term:
+                self.log_action("aucun terminal trouvé : lancez `ollama run %s`" % model); return
+            flag = "-e" if os.path.basename(term) != "gnome-terminal" else "--"
+            subprocess.Popen([term, flag, "ollama", "run", model] if model else [term, flag, "ollama", "list"], start_new_session=True)
+
+        def update_ai(self, d):
+            models = d.get("ai_models", [])
+            self.ai_panel.set_visible(not self.is_widget)
+            self.ai_note.set_visible(not models)
+            self.ai_box.set_visible(bool(models))
+            if models != self.ai_models_cur:
+                sel = self.ai_combo.get_active_text()
+                self.ai_combo.remove_all()
+                for m in models:
+                    self.ai_combo.append_text(m)
+                self.ai_combo.set_active(models.index(sel) if sel in models else (0 if models else -1))
+                self.ai_models_cur = list(models)
+            self.ai_note.set_text("Ollama installé mais aucun modèle : `ollama pull qwen2.5-coder:3b`" if d["ollama"] not in ("N/A",) else
+                                  "Ollama non installé (facultatif) : relancez le déploiement avec SONAR_OLLAMA=yes")
+
+        def rebuild_modules(self, mods):
+            for r in self.mod_rows:
+                self.mod_panel.remove(r)
+            self.mod_rows, self.mod_cur = [], mods
+            shown = [m for m in mods if m["state"] == "activé"] if self.is_widget else mods
+            for m in shown:
+                row = Gtk.Box(spacing=6)
+                dot = {"activé": "● ", "disponible": "○ ", "indisponible": "· ", "invalide": "! "}.get(m["state"], "")
+                lbl = Gtk.Label(label="%s%s" % (dot, m["name"].upper()), xalign=0)
+                lbl.set_tooltip_text(m["title"] + ("\nmanque : " + ", ".join(m["missing"]) if m["missing"] and m["state"] == "indisponible" else ""))
+                self.set_cls(lbl, "ok" if m["state"] == "activé" else "dim")
+                row.pack_start(lbl, False, False, 0)
+                st = Gtk.Label(label=m["status"] if m["state"] == "activé" else "", xalign=1)
+                st.set_ellipsize(3)
+                st.get_style_context().add_class("dim")
+                row.pack_start(st, True, True, 0)
+                if not self.is_widget:
+                    act = "disable" if m["state"] == "activé" else "enable"
+                    can = m["state"] in ("activé", "disponible") or (m["state"] == "indisponible" and bool(m["apt"]))
+                    txt = "DÉSACTIVER" if act == "disable" else ("INSTALLER" if m["state"] == "indisponible" else "ACTIVER")
+                    b = Gtk.Button(label=txt)
+                    b.set_sensitive(can and self.mod_ok_caps)
+                    b.set_tooltip_text(None if can else "dépendance manquante, aucun paquet apt connu : " + ", ".join(m["missing"]))
+                    b.connect("clicked", self.on_module, m, act)
+                    row.pack_end(b, False, False, 0)
+                self.mod_panel.pack_start(row, False, False, 1)
+                row.show_all()
+                self.mod_rows.append(row)
+            self.mod_empty.set_visible(not shown)
+
+        def on_module(self, _b, m, act):
+            if self.busy:
+                return
+            info = sh([MODULES_BIN, "info", m["name"]], timeout=10) or m["title"]
+            verb = {"enable": "Activer", "disable": "Désactiver"}[act]
+            extra = ("\n\nInstallera aussi (apt) : " + " ".join(m["apt"])) if act == "enable" and m["state"] == "indisponible" else ""
+            if not self.confirm("%s le module « %s » ?\n\n%s%s" % (verb, m["name"], info[:900], extra)):
+                return
+            args = [act, m["name"], "-y"] + (["--install"] if act == "enable" and m["state"] == "indisponible" else [])
+            self.run_action(args, "module %s %s" % (act, m["name"]), helper=MODULES_BIN)
+
         def confirm(self, text):
             dlg = Gtk.MessageDialog(transient_for=self, flags=0, message_type=Gtk.MessageType.WARNING,
                                     buttons=Gtk.ButtonsType.OK_CANCEL, text=text)
@@ -1258,7 +1469,12 @@ def main():
                 self.log_action("télémétrie : " + d["error"])
                 return False
             self.cur_mode = d["mode"]
+            self.last_d = d
+            self.update_ai(d)
             self.apply_caps(d["caps"])
+            self.mod_ok_caps = d["caps"]["polkit"]
+            if d["modules"] != self.mod_cur:
+                self.rebuild_modules(d["modules"])
             self.ir_box.set_visible(d["caps"].get("incident", False) and d["threat"]["sensor"])
             if d["service_list"] != self.svc_cur:
                 self.rebuild_services(d["service_list"])

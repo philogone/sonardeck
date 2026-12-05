@@ -154,6 +154,12 @@ sudo sonar-modules disable lynis
 | `ufw` · `arpwatch` · `apparmor` · `auditd` · `suricata` | détection | passif | État affiché dans la console |
 | `rkhunter` · `chkrootkit` · `clamav` · `aide` | intégrité | passif | État / dernier contrôle |
 
+### Gérer les modules et l'IA locale depuis la console
+
+- Le panneau **MODULES** liste chaque module avec son état (`●` activé, `○` disponible, `·` outil manquant) et un bouton **ACTIVER / DÉSACTIVER / INSTALLER** (confirmation affichant ce que le module touche, puis authentification polkit). Les modules activés remontent leur état en une ligne.
+- Le panneau **IA LOCALE** parle à [Ollama](https://ollama.com) sur `127.0.0.1` uniquement : question libre, bouton **ANALYSER LA MENACE** (envoie à l'IA locale le contexte du cadran : sources, scans, ports exposés — rien ne quitte la machine) et **TERMINAL** (`ollama run`). Il n'apparaît utilisable que si Ollama et un modèle sont présents.
+- Le **widget** transparent est insensible aux clics (c'est ce qui le rend transparent) : il *affiche* les modules activés, les boutons sont dans la console.
+
 ### Réponse à incident (modules `incident` + `honeypot`)
 
 Depuis le cadran d'intrusion, choisissez une source puis **BLOQUER 1h**, **CAPTURE 60s** ou **RAPPORT** (authentification polkit à chaque action). En ligne de commande :

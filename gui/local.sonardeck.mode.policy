@@ -25,4 +25,15 @@
     <annotate key="org.freedesktop.policykit.exec.path">/usr/local/bin/sonar-incident</annotate>
     <annotate key="org.freedesktop.policykit.exec.allow_gui">true</annotate>
   </action>
+  <action id="local.sonardeck.modules">
+    <description>Activer ou désactiver un module SONAR DECK</description>
+    <message>Authentification requise pour activer ou désactiver un module de sécurité</message>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/local/bin/sonar-modules</annotate>
+    <annotate key="org.freedesktop.policykit.exec.allow_gui">true</annotate>
+  </action>
 </policyconfig>

@@ -110,7 +110,7 @@ def rows(with_status):
     for m in all_modules():
         st = state_of(m)
         res.append({"name": m["name"], "title": m.get("title", ""), "category": m.get("category", ""),
-                    "risk": m.get("risk", ""), "state": st, "missing": [] if m.get("_broken") else missing(m),
+                    "risk": m.get("risk", ""), "apt": m.get("apt", []), "state": st, "missing": [] if m.get("_broken") else missing(m),
                     "status": status_line(m) if with_status and st == "activé" else ""})
     return res
 
