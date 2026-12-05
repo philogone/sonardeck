@@ -487,7 +487,8 @@ Signalement de vulnérabilité : voir [`SECURITY.md`](SECURITY.md).
 - **S'appuyer sur l'existant** : honeypot = OpenCanary, blocage et listes de menaces = CrowdSec, pare-feu applicatif = OpenSnitch, installation par paquet `.deb` (livrés en bêta) ; à venir : redirection de ports vers les leurres, export STIX, intégration Wazuh.
 - **Confiance** : le **test de fuite du kill-switch tourne en CI** (voir [`tests/leak`](tests/leak)) ; à venir : tests des garde-fous d'incident, relecture de sécurité indépendante, niveau de validation de chaque fonction indiqué dans [`docs/comparison.md`](docs/comparison.md).
   *Hors périmètre, par principe :* toute action offensive envers un tiers (« hack back »).
-- **Audit de sécurité du code** : passe n°1 (revue interne) **réalisée**, résultats dans [`docs/security-audit.md`](docs/security-audit.md) (7 constats corrigés, risques résiduels listés). À venir : tests automatisés des garde-fous en CI, et recherche d'un **relecteur indépendant** avant toute version stable.
+- **Audit de sécurité du code** : passe n°1 (revue interne) **réalisée**, résultats dans [`docs/security-audit.md`](docs/security-audit.md) (9 constats corrigés, risques résiduels listés) ; les tests des garde-fous tournent en CI. À venir : passe sur les modules `opencanary` et `crowdsec`, et recherche d'un **relecteur indépendant** avant toute version stable.
+- **Module `identity`** (envisagé) : MAC aléatoire et nom d'hôte non envoyé en DHCP via NetworkManager (réversible), et contrôle « identité » dans la console (MAC, nom d'hôte, fuseau horaire/langue face à l'IP de sortie, IPv6, DNS). Limite assumée : il ne masque ni les comptes ni l'empreinte du navigateur.
 - Validation du mode TOR avec un mesh NetBird.
 - Autres environnements de bureau pour le widget.
 
