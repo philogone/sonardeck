@@ -61,7 +61,7 @@ jobs:
       - name: sonar-mode-arm refuse tout ce qui retire la protection
         run: |
           for a in direct tor newid '' 'vpn' 'profiles x'; do
-            set +e; unshare -r bash gui/sonar-mode-arm $a >/dev/null 2>&1; rc=$?; set -e
+            set +e; sudo bash gui/sonar-mode-arm $a >/dev/null 2>&1; rc=$?; set -e
             test "$rc" -eq 2 || { echo "sonar-mode-arm $a : code $rc (2 attendu)"; exit 1; }
           done
 
