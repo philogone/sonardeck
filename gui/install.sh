@@ -52,6 +52,8 @@ rm -rf /usr/local/share/sonar-deck/modules
 install -d -m 755 -o root -g root /usr/local/share/sonar-deck
 cp -a "$SRC/../modules" /usr/local/share/sonar-deck/modules
 chown -R root:root /usr/local/share/sonar-deck
+chmod -R go-w /usr/local/share/sonar-deck   # le contrôle de confiance refuse tout ce qui est inscriptible par le groupe (umask 002 du dépôt)
+find /usr/local/share/sonar-deck -type d -exec chmod 755 {} +
 install -d -m 755 -o root -g root /etc/sonar-deck/modules.d
 install -d -m 755 -o root -g root /etc/sonar-deck
 if [ "$HAVE_NFT" = 1 ]; then

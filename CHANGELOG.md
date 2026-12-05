@@ -10,6 +10,7 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Le 
 - Module **`opensnitch`** (pare-feu applicatif) : paquets apt si disponibles, sinon instructions vers les `.deb` officiels (aucun binaire téléchargé automatiquement).
 
 ### Corrigé
+- `install.sh` copiait les modules avec des droits `775` (umask 002) : `sonar-modules` les refusait comme « non fiables ». Droits ramenés à `755`/`644`.
 - Le menu des modules **présélectionne désormais les modules recommandés installables** (CrowdSec n'était pas proposé tant qu'il n'était pas installé) et demande un **consentement explicite** pour tout module qui partage des données (CrowdSec). `fail2ban` passe en « utile » (CrowdSec fait de même en plus complet).
 
 ### Modifié (s'appuyer sur l'existant)
