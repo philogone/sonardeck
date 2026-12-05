@@ -1,0 +1,13 @@
+name        = "opencanary"
+title       = "OpenCanary : pièges réseau (honeypot)"
+description = "Installe OpenCanary (projet Thinkst, éprouvé) dans un environnement isolé et l'exécute sans privilèges avec des faux services SSH (2222), Telnet (2323) et FTP (2121). Toute connexion à ces leurres est journalisée : aucun usage légitime ne les touche, c'est donc un signal d'intrusion fiable."
+importance  = "useful"
+why         = "Détecte un attaquant ou un malware qui explore votre réseau local, avec très peu de faux positifs."
+category    = "reponse"
+risk        = "local"
+requires_commands = ["python3"]
+apt         = ["python3-venv", "python3-dev", "libssl-dev", "libpcap-dev"]
+reads       = []
+writes      = ["/opt/sonar-deck/opencanary (environnement Python isolé)", "/etc/opencanaryd/opencanary.conf", "/var/log/opencanary/opencanary.log", "service sonar-opencanary (utilisateur dynamique, sans privilèges)"]
+network     = true
+needs_root  = true

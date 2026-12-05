@@ -535,7 +535,7 @@ class DemoCollector(Collector):
             "service_list": [(u, l) for u, l in DEFAULT_SERVICES],
             "ai_models": ["qwen2.5-coder:7b"],
             "modules": [
-                {"name": "honeypot", "title": "Honeypot : leurre à faible interaction + tarpit", "risk": "local", "apt": [], "state": "activé", "missing": [], "status": "actif — 12 évènement(s)"},
+                {"name": "opencanary", "title": "OpenCanary : pièges réseau (honeypot)", "risk": "local", "apt": [], "state": "activé", "missing": [], "status": "actif — 12 évènement(s)"},
                 {"name": "fail2ban", "title": "Fail2ban : bannissement des brute-force", "risk": "local", "apt": ["fail2ban"], "state": "indisponible", "missing": ["fail2ban-client"], "status": ""},
                 {"name": "lynis", "title": "Lynis : score de durcissement", "risk": "passive", "apt": ["lynis"], "state": "activé", "missing": [], "status": "indice de durcissement : 71/100"},
                 {"name": "nmap-self", "title": "Nmap : auditer ses propres ports", "risk": "audit", "apt": ["nmap"], "state": "disponible", "missing": [], "status": ""}],

@@ -90,10 +90,12 @@ def validate(m, dirname):
     for k in ("requires_commands", "requires_units", "apt", "reads", "writes"):
         if k in m and not (isinstance(m[k], list) and all(isinstance(x, str) for x in m[k])):
             errs.append(f"{k} doit être une liste de chaînes")
+    if "data_sharing" in m and not isinstance(m["data_sharing"], str):
+        errs.append("data_sharing doit être une chaîne")
     for k in ("network", "needs_root"):
         if k in m and not isinstance(m[k], bool):
             errs.append(f"{k} doit être un booléen")
-    for h in ("enable.sh", "disable.sh", "status.sh"):
+    for h in ("prepare.sh", "enable.sh", "disable.sh", "status.sh"):
         p = os.path.join(m["_dir"], h)
         if os.path.exists(p) and not os.access(p, os.X_OK):
             errs.append(f"{h} doit être exécutable")
@@ -178,6 +180,8 @@ def cmd_info(name):
             print(f"{lbl:<12}: {', '.join(m[k])}")
     if missing(m):
         print("manque      :", ", ".join(missing(m)))
+    if m.get("data_sharing"):
+        print("DONNÉES PARTAGÉES AVEC UN TIERS :", m["data_sharing"])
     for e in errs:
         print("ERREUR manifeste :", e)
 
@@ -203,6 +207,7 @@ def enable_module(m, install):
     if errs:
         raise ModuleError("manifeste invalide : " + "; ".join(errs))
     if missing(m) and install and m.get("apt"):
+        run_hook(m, "prepare.sh")                         # ex. ajout d'un dépôt apt officiel, après consentement
         r = subprocess.run(["apt-get", "install", "-y", "--no-install-recommends"] + m["apt"])
         if r.returncode != 0:
             raise ModuleError("installation apt échouée.")
@@ -226,6 +231,8 @@ def cmd_enable(name, args):
             print(f"  {lbl} : {', '.join(m[k])}")
     if m.get("network"):
         print("  accès réseau : oui")
+    if m.get("data_sharing"):
+        print("  DONNÉES PARTAGÉES AVEC UN TIERS : " + m["data_sharing"])
     if "-y" not in args:
         if not sys.stdin.isatty() or input("Activer ? [o/N] ").strip().lower() not in ("o", "oui", "y", "yes"):
             sys.exit("annulé.")
@@ -294,6 +301,8 @@ def cmd_wizard(args):
             for k, lbl in (("reads", "lit"), ("writes", "écrit"), ("apt", "installerait (apt)")):
                 if m.get(k):
                     print(f"  {lbl} : {', '.join(m[k])}")
+            if m.get("data_sharing"):
+                print("  DONNÉES PARTAGÉES AVEC UN TIERS : " + m["data_sharing"])
             if missing(m):
                 print("  manque : " + ", ".join(missing(m)))
             input("  (Entrée pour revenir) ")

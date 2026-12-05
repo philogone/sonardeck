@@ -644,6 +644,11 @@ step2_wg_act() {
     local want="${SONAR_ARM_FW:-auto}"
     if [ "$WG_CONF_COUNT" -eq 0 ]; then
         log_msg WARN "Aucun .conf WireGuard dans $WG_STAGE_DIR ni $WG_DEST_DIR."
+        log_msg INFO "Pas encore de VPN ? Nous recommandons Proton VPN (offre gratuite disponible, vérifiez les conditions actuelles) :"
+        log_msg INFO "  1. créez un compte : https://account.protonvpn.com/signup"
+        log_msg INFO "  2. dans votre compte, section Téléchargements > WireGuard, générez et téléchargez un fichier .conf"
+        log_msg INFO "  3. placez-le dans $WG_STAGE_DIR puis lancez : sudo kvpn import && sudo kvpn fw on"
+        log_msg INFO "N'importe quel fournisseur WireGuard convient ; sans VPN, le mode DIRECT et la surveillance restent disponibles."
         if [ ! -e "$WG_STAGE_DIR/exemple-vpn.conf.template" ]; then
             cat > "$WG_STAGE_DIR/exemple-vpn.conf.template" <<'TPL_EOF'
 [Interface]

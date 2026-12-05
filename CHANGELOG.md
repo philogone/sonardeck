@@ -4,6 +4,12 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Le 
 
 ## [Non publié]
 
+### Modifié (s'appuyer sur l'existant)
+- **Honeypot : [OpenCanary](https://github.com/thinkst/opencanary)** remplace notre leurre maison (`sonar-honeypot` supprimé). Module `opencanary` : environnement Python isolé, versions figées (`constraints.txt`), service sans privilèges, faux SSH/Telnet/FTP sur ports non privilégiés ; les rapports d'incident lisent son journal JSON.
+- **Blocage et listes de menaces : [CrowdSec](https://www.crowdsec.net)** (nouveau module `crowdsec`) : dépôt apt officiel signé ajouté après confirmation (`prepare.sh`), moteur + bouncer nftables. Les manifestes déclarent désormais un champ `data_sharing` affiché avant activation (CrowdSec partage des métadonnées de signal).
+- **VPN** : l'installation recommande Proton VPN (compte à créer, offre gratuite à vérifier) et guide pas à pas l'import du fichier WireGuard ; tout fournisseur reste accepté.
+- **Positionnement** : README recentré (tableau de bord de sécurité Debian/Ubuntu qui pilote des outils éprouvés) et nouvelle page [`docs/comparison.md`](docs/comparison.md) (comparatif honnête, niveau de validation).
+
 ### Ajouté (console)
 - **Liste du sonar** : un clic sur le radar ouvre une fenêtre listant les connexions par zone (FUITE / EXPOSED / SECURE / LAN) avec code couleur et libellé, mise à jour en direct.
 

@@ -5,7 +5,7 @@
 <p align="center">
   <a href="https://github.com/philogone/sonardeck/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/philogone/sonardeck/actions/workflows/ci.yml/badge.svg"></a>
   <img alt="Licence MIT" src="https://img.shields.io/badge/licence-MIT-39ff14?style=flat-square&labelColor=050a05">
-  <img alt="Parrot OS / Debian" src="https://img.shields.io/badge/Parrot%20OS-Debian%2013-39ff14?style=flat-square&labelColor=050a05">
+  <img alt="Debian / Ubuntu / Parrot OS" src="https://img.shields.io/badge/Debian%20%C2%B7%20Ubuntu%20%C2%B7%20Parrot-39ff14?style=flat-square&labelColor=050a05">
   <img alt="nftables" src="https://img.shields.io/badge/pare--feu-nftables-39ff14?style=flat-square&labelColor=050a05">
   <img alt="WireGuard" src="https://img.shields.io/badge/VPN-WireGuard-39ff14?style=flat-square&labelColor=050a05">
   <img alt="GTK3" src="https://img.shields.io/badge/UI-GTK3-ffb000?style=flat-square&labelColor=050a05">
@@ -19,7 +19,11 @@
 
 **Un poste de travail Linux transformé en bunker : des portes blindées (kill-switch VPN, modes réseau exclusifs) et des caméras de surveillance (radar de connexions, cadran d'intrusion, widget de bureau), le tout dans une esthétique rétro-filaire façon terminal CRT.**
 
-SONAR DECK est un ensemble de scripts et d'une interface de bureau pour **Parrot OS / Debian** qui :
+> **En une phrase** : SONAR DECK est le **tableau de bord de sécurité d'un poste Linux de bureau** (Debian, Ubuntu, Parrot…). Il ne remplace pas les outils spécialisés : il **les rassemble et les pilote** dans une seule vue, pour qu'un utilisateur qui n'est pas spécialiste puisse se protéger rapidement. Voir le [**comparatif honnête**](docs/comparison.md) (ce que nous faisons, ce que d'autres font mieux).
+>
+> **Pour qui ?** Les utilisateurs de Debian, Ubuntu et dérivés qui veulent un poste sécurisé sans devenir administrateurs réseau. **Ce que ce n'est pas** : un antivirus, un pare-feu applicatif (voir OpenSnitch, Portmaster), un SIEM, ni un VPN (vous apportez le vôtre).
+
+SONAR DECK est un ensemble de scripts et d'une interface de bureau pour **Debian, Ubuntu et dérivés (dont Parrot OS)** qui :
 
 - pilote vos profils **WireGuard** avec un **kill-switch nftables** (rien ne sort hors du tunnel) ;
 - bascule en un clic entre trois modes **exclusifs** : `DIRECT`, `VPN`, `TOR` (via [anonsurf](https://gitlab.com/parrotsec/anonsurf)) ;
@@ -150,7 +154,8 @@ sudo sonar-modules disable lynis
 | `lynis` | audit | passif | Indice de durcissement du poste |
 | `nmap-self` | audit | audit | Ports ouverts de **cette** machine uniquement |
 | `incident` | réponse | local | Bloquer, capturer, identifier, rapport (voir ci-dessous) |
-| `honeypot` | réponse | local | Leurre à faible interaction + tarpit |
+| `crowdsec` | détection | local | **Blocage automatique** + liste de menaces communautaire ([CrowdSec](https://www.crowdsec.net)) ; partage des métadonnées de signal avec CrowdSec, voir `sonar-modules info crowdsec` |
+| `opencanary` | réponse | local | **Pièges réseau** (honeypot) via [OpenCanary](https://github.com/thinkst/opencanary) de Thinkst |
 | `ufw` · `arpwatch` · `apparmor` · `auditd` · `suricata` | détection | passif | État affiché dans la console |
 | `rkhunter` · `chkrootkit` · `clamav` · `aide` | intégrité | passif | État / dernier contrôle |
 
@@ -175,7 +180,7 @@ La fenêtre de la console s'adapte à la taille de l'écran (4 colonnes, défile
 - Le panneau **IA LOCALE** parle à [Ollama](https://ollama.com) sur `127.0.0.1` uniquement : question libre, bouton **ANALYSER LA MENACE** (envoie à l'IA locale le contexte du cadran : sources, scans, ports exposés — rien ne quitte la machine) et **TERMINAL** (`ollama run`). Il n'apparaît utilisable que si Ollama et un modèle sont présents.
 - Le **widget** transparent est **interactif sur ses boutons** : `CONSOLE` (ouvre la fenêtre complète), `P1 / P3`, sélecteur de mode, `BLOQUER / CAPTURE / RAPPORT`, liste des connexions (clic sur le radar) et boutons des modules activés. Seules ces zones captent la souris ; le reste du widget laisse passer les clics vers le bureau.
 
-### Réponse à incident (modules `incident` + `honeypot`)
+### Réponse à incident (modules `incident` + `opencanary`)
 
 Depuis le cadran d'intrusion, choisissez une source puis **BLOQUER 1h**, **CAPTURE 60s** ou **RAPPORT** (authentification polkit à chaque action). En ligne de commande :
 
@@ -188,10 +193,10 @@ sudo sonar-incident report 203.0.113.77            # JSON + Markdown + HTML, cop
 
 - **Garde-fous** : la passerelle, les résolveurs DNS, le serveur Wazuh, les hôtes NetBird, les endpoints WireGuard, les adresses de la machine, loopback, multicast et link-local ne sont **jamais** bloqués.
 - **Rapport** : chronologie, ports visés, identification passive, indicateurs de compromission, correspondance MITRE ATT&CK, recommandations (signalement à l'opérateur via le contact *abuse*, CERT, plainte).
-- **Honeypot** : leurre à faible interaction sur des ports non privilégiés ; il enregistre ce que la source *lui envoie* et la fait patienter. Il n'exécute rien et n'ouvre aucune connexion sortante.
+- **Honeypot** : nous n'en réécrivons pas un, nous intégrons [OpenCanary](https://github.com/thinkst/opencanary) (faux SSH 2222, Telnet 2323, FTP 2121, service sans privilèges). Ses contacts alimentent les rapports d'incident.
 - **Volontairement exclu : toute contre-attaque.** Une adresse source est souvent usurpée ou appartient à une victime compromise ; riposter est illégal dans la plupart des juridictions. Le projet documente et bloque, il n'attaque pas.
 
-Niveaux de risque : `passive` (lecture seule), `local` (modifie cette machine), `audit` (sonde le réseau, machine locale par défaut). Aucun code n'est téléchargé : tout vient du dépôt et est relu en PR. Écrire le vôtre : [`CONTRIBUTING.md`](CONTRIBUTING.md#écrire-un-module).
+Niveaux de risque : `passive` (lecture seule), `local` (modifie cette machine), `audit` (sonde le réseau, machine locale par défaut). Les scripts des modules viennent du dépôt et sont relus en PR. Deux modules installent un composant tiers, **uniquement après votre confirmation** : `crowdsec` (dépôt apt officiel signé) et `opencanary` (paquet PyPI dans un environnement isolé, versions figées). Écrire le vôtre : [`CONTRIBUTING.md`](CONTRIBUTING.md#écrire-un-module).
 
 ## Installation
 
@@ -423,7 +428,8 @@ Signalement de vulnérabilité : voir [`SECURITY.md`](SECURITY.md).
 
 ## Feuille de route
 
-- Module de réponse à incident : **livré en bêta** (voir ci-dessus) ; à venir : redirection de ports vers le honeypot, export STIX, intégration Wazuh.
+- **S'appuyer sur l'existant** : honeypot = OpenCanary, blocage et listes de menaces = CrowdSec (livrés en bêta) ; à venir : modules OpenSnitch (pare-feu applicatif), installation en un paquet `.deb`, redirection de ports vers les leurres, export STIX, intégration Wazuh.
+- **Confiance** : tests de fuite et de garde-fous automatisés en CI, relecture de sécurité indépendante, niveau de validation de chaque fonction indiqué dans [`docs/comparison.md`](docs/comparison.md).
   *Hors périmètre, par principe :* toute action offensive envers un tiers (« hack back »).
 - **Audit de sécurité du code** : passe n°1 (revue interne) **réalisée**, résultats dans [`docs/security-audit.md`](docs/security-audit.md) (7 constats corrigés, risques résiduels listés). À venir : tests automatisés des garde-fous en CI, et recherche d'un **relecteur indépendant** avant toute version stable.
 - Validation du mode TOR avec un mesh NetBird.

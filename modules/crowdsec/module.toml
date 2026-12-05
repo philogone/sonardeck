@@ -1,0 +1,15 @@
+name        = "crowdsec"
+title       = "CrowdSec : détection et blocage collaboratifs"
+description = "Moteur de détection de comportements (brute-force SSH, scans…) et blocage automatique au niveau du pare-feu (nftables), avec une liste de blocage alimentée par la communauté. Installé depuis le dépôt officiel de CrowdSec."
+importance  = "recommended"
+why         = "Bloque automatiquement les attaquants connus et les tentatives répétées, sans que vous ayez à intervenir. C'est la défense la plus utile pour un poste exposé."
+category    = "detection"
+risk        = "local"
+requires_commands = ["cscli"]
+requires_units    = ["crowdsec"]
+apt         = ["crowdsec", "crowdsec-firewall-bouncer-nftables"]
+reads       = ["journal systemd (SSH, sudo…)", "journaux d'authentification"]
+writes      = ["dépôt apt CrowdSec (/etc/apt/sources.list.d/crowdsec_crowdsec.list)", "règles nftables gérées par le bouncer", "/etc/crowdsec"]
+network     = true
+needs_root  = true
+data_sharing = "par défaut CrowdSec envoie à son API centrale des métadonnées de signal (adresse IP de l'attaquant, nom du scénario, horodatage, identifiant de machine) et reçoit en échange la liste de blocage communautaire. Pour refuser : commentez la section online_client de /etc/crowdsec/config.yaml puis redémarrez crowdsec (vous perdez alors la liste communautaire ; la détection locale reste active)."

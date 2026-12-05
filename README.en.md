@@ -10,7 +10,9 @@
 
 **Turn a Linux workstation into a bunker: armored doors (VPN kill-switch, exclusive network modes) and security cameras (connection radar, intrusion dial, desktop widget), all in a retro wireframe / CRT terminal look.**
 
-SONAR DECK is a set of scripts and a desktop UI for **Parrot OS / Debian** that:
+> **In one sentence:** SONAR DECK is the **security dashboard of a Linux desktop** (Debian, Ubuntu, Parrot…). It does not replace specialised tools: it **gathers and drives them** in one view so non-experts can protect themselves quickly. See the [honest comparison](docs/comparison.md) (French) for what we do and what others do better. It is not an antivirus, an application firewall, a SIEM or a VPN provider.
+
+SONAR DECK is a set of scripts and a desktop UI for **Debian, Ubuntu and derivatives (including Parrot OS)** that:
 
 - drives your **WireGuard** profiles behind an **nftables kill-switch** (nothing leaves outside the tunnel);
 - switches with one click between three **mutually exclusive** modes: `DIRECT`, `VPN`, `TOR` (through [anonsurf](https://gitlab.com/parrotsec/anonsurf));
@@ -143,7 +145,7 @@ Report vulnerabilities as described in [`SECURITY.md`](SECURITY.md).
 
 ## Roadmap
 
-- **Incident-response modules** (`incident`, `honeypot`) — shipped as beta: temporary block with safeguards (never gateway, DNS, Wazuh, NetBird, VPN endpoints), packet capture, low-interaction honeypot/tarpit, passive identification (reverse DNS, whois) and a JSON/Markdown/HTML report with MITRE ATT&CK mapping; see `sonar-incident --help` and `sonar-modules info incident`. *Out of scope by design:* any offensive action against a third party ("hack back").
+- **Incident-response modules** (`incident`, `opencanary`) — shipped as beta: temporary block with safeguards (never gateway, DNS, Wazuh, NetBird, VPN endpoints), packet capture, decoy services via the established [OpenCanary](https://github.com/thinkst/opencanary) (instead of a home-made honeypot), passive identification (reverse DNS, whois) and a JSON/Markdown/HTML report with MITRE ATT&CK mapping; see `sonar-incident --help` and `sonar-modules info incident`. *Out of scope by design:* any offensive action against a third party ("hack back").
 - **Security audit of the code:** first pass (internal review) **done**, see [`docs/security-audit.md`](docs/security-audit.md) (7 findings fixed, residual risks listed, in French). Next: automated guard-rail tests in CI and an **independent reviewer** before any stable release.
 - Validate TOR mode alongside a NetBird mesh; more desktop environments for the widget.
 

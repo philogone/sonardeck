@@ -65,3 +65,5 @@ SONAR_MODULES_DIR=modules python3 gui/sonar-modules doctor
 2. Épingler les actions CI par empreinte et signer les versions.
 3. Tests automatisés des garde-fous de `sonar-incident` (adresses protégées, formes IPv6) en CI.
 4. **Recherche d'un relecteur indépendant.** Les rapports sont reçus via [`SECURITY.md`](../SECURITY.md).
+
+> **Note (postérieure à cette passe)** : `sonar-honeypot`, objet des constats F-06 et du risque R-07, a été supprimé au profit d'[OpenCanary](https://github.com/thinkst/opencanary) intégré par le module `opencanary`. Les modules `opencanary` et `crowdsec` (installations tierces) n'ont pas encore fait l'objet d'une passe d'audit.

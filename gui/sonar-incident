@@ -45,7 +45,7 @@ def env(name, default):
 TABLE = "sonar_ir"
 STATE = env("SONAR_IR_DIR", "/var/lib/sonar-deck/incidents")
 EVENTS = env("SONAR_EVENTS", "/run/sonar-deck/events.log")
-HONEYPOT = env("SONAR_HP_LOG", "/var/log/sonar-deck/honeypot.jsonl")
+DECOY_LOG = env("SONAR_HP_LOG", "/var/log/opencanary/opencanary.log")   # journal JSON d'OpenCanary
 NB_HOSTS = "/etc/sonar-deck/netbird-hosts"
 MAX_TTL = 7 * 86400
 MAX_CAPTURE = 600
@@ -300,10 +300,18 @@ def events_for(ip):
                 evs.append(line.rstrip())
     except OSError:
         pass
-    try:                                              # leurre : ce que la source a ENVOYÉ à notre honeypot
-        for line in open(HONEYPOT, errors="replace"):
-            if pat.search(line):
-                evs.append("HONEYPOT " + line.rstrip()[:400])
+    try:                                              # leurres OpenCanary : ce que la source a tenté
+        for line in open(DECOY_LOG, errors="replace"):
+            if not pat.search(line):
+                continue
+            try:
+                j = json.loads(line)
+            except ValueError:
+                continue
+            if j.get("src_host") != str(ip) or j.get("logtype") == 1001:
+                continue                              # 1001 = messages internes d'OpenCanary
+            evs.append("DECOY " + json.dumps({"t": j.get("utc_time"), "dport": j.get("dst_port"),
+                                              "type": j.get("logtype"), "data": j.get("logdata")})[:400])
     except OSError:
         pass
     return evs
@@ -317,7 +325,7 @@ def classify(evs):
             m = re.search(r"\bDPT=(\d+)", e)
             if m:
                 ports.add(int(m.group(1)))
-        if e.startswith("HONEYPOT"):
+        if e.startswith("DECOY"):
             tags.add("decoy")
             m = re.search(r'"dport": (\d+)', e)
             if m:

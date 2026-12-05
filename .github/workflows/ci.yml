@@ -35,7 +35,7 @@ jobs:
           python3 -I -m py_compile /tmp/sonar-deck.py
 
       - name: Compilation Python
-        run: python3 -I -m py_compile gui/sonar-deck-gui.py gui/sonar-events gui/sonar-modules gui/sonar-incident gui/sonar-honeypot
+        run: python3 -I -m py_compile gui/sonar-deck-gui.py gui/sonar-events gui/sonar-modules gui/sonar-incident
 
       - name: Modules (manifestes valides, scripts shellcheck)
         run: |
