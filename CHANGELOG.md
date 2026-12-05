@@ -4,6 +4,9 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Le 
 
 ## [Non publié]
 
+### Ajouté
+- **Bibliothèque de modules activables** (`modules/`) et CLI `sonar-modules` (`list`, `info`, `enable`, `disable`, `status`, `doctor`) : manifestes TOML déclaratifs (risque, lectures, écritures, réseau), confirmation avant activation, installation apt optionnelle, gabarit `_template`, validation en CI. Modules initiaux : `fail2ban`, `lynis`, `nmap-self`.
+
 ### Modifié
 - **Aucun outil tiers n'est plus requis.** `gui/install.sh` ne s'arrête qu'à GTK ; kvpn, anonsurf, nftables et polkit sont détectés (bilan à l'installation).
 - `sonar-mode` : chaque mode n'exige que ses propres composants (DIRECT fonctionne sans kvpn ni anonsurf).

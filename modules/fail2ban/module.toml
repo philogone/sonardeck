@@ -1,0 +1,12 @@
+name        = "fail2ban"
+title       = "Fail2ban : bannissement des brute-force"
+description = "Bannit temporairement les adresses qui échouent à s'authentifier (SSH…). Le statut remonte dans la console."
+category    = "detection"
+risk        = "local"
+requires_commands = ["fail2ban-client"]
+requires_units    = ["fail2ban"]
+apt         = ["fail2ban"]
+reads       = ["journal systemd (échecs d'authentification)"]
+writes      = ["règles de pare-feu dynamiques gérées par fail2ban"]
+network     = false
+needs_root  = true

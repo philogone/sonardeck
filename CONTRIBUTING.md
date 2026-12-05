@@ -41,8 +41,14 @@ La CI (`.github/workflows/ci.yml`) exécute ces contrôles ; lancez-les localeme
 ```bash
 for f in deploy/sonar-deck-deploy.sh gui/install.sh gui/sonar-mode uninstall.sh; do bash -n "$f"; done
 shellcheck -S warning deploy/sonar-deck-deploy.sh gui/install.sh gui/sonar-mode uninstall.sh
-python3 -I -m py_compile gui/sonar-deck-gui.py gui/sonar-events
+python3 -I -m py_compile gui/sonar-deck-gui.py gui/sonar-events gui/sonar-modules
+SONAR_MODULES_DIR=modules python3 gui/sonar-modules doctor    # valide tous les manifestes
+shellcheck -S warning modules/*/*.sh
 ```
+
+## Écrire un module
+
+`cp -r modules/_template modules/mon-module`, remplissez `module.toml` (déclarez **tout** ce que le module lit, écrit et contacte), ajoutez un `README.md` et, si utile, `status.sh` (une ligne, sans privilèges), `enable.sh` / `disable.sh`. Règles : pas de téléchargement à l'exécution, cibles réseau limitées à **cette machine** par défaut, aucune action offensive envers un tiers. `sonar-modules doctor` doit passer.
 
 Le script `kvpn` et le tableau de bord web sont **embarqués** dans `deploy/sonar-deck-deploy.sh` (blocs `KVPN_EOF` et `PY_EOF`) ; la CI les extrait et les vérifie. Modifiez-les à cet endroit.
 

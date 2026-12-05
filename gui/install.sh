@@ -45,6 +45,13 @@ if [ "$HAVE_POLKIT" = 1 ]; then
 fi
 
 # --- capteur d'intrusion : table nft passive + extracteur d'événements
+# --- bibliothèque de modules activables (sonar-modules)
+install -m 755 -o root -g root "$SRC/sonar-modules" /usr/local/bin/sonar-modules
+rm -rf /usr/local/share/sonar-deck/modules
+install -d -m 755 -o root -g root /usr/local/share/sonar-deck
+cp -a "$SRC/../modules" /usr/local/share/sonar-deck/modules
+chown -R root:root /usr/local/share/sonar-deck
+install -d -m 755 -o root -g root /etc/sonar-deck/modules.d
 install -d -m 755 -o root -g root /etc/sonar-deck
 if [ "$HAVE_NFT" = 1 ]; then
 install -m 644 -o root -g root "$SRC/watch.nft" /etc/sonar-deck/watch.nft

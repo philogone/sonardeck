@@ -41,6 +41,7 @@ SONAR DECK est un ensemble de scripts et d'une interface de bureau pour **Parrot
 - [Architecture](#architecture)
 - [Prérequis](#prérequis)
 - [Modules et dépendances](#modules-et-dépendances)
+- [Bibliothèque de modules](#bibliothèque-de-modules)
 - [Installation](#installation)
 - [Utilisation](#utilisation)
 - [Les trois modes réseau](#les-trois-modes-réseau)
@@ -130,6 +131,26 @@ SONAR DECK est **modulaire**. Chaque brique tierce est détectée à l'exécutio
 | `apt` (Debian/Ubuntu/Parrot) | pour `deploy/` seulement | `gui/install.sh` n'utilise pas `apt` ; installez à la main `nftables` et `wireguard-tools` |
 
 **Vos propres services** : listez-les dans `~/.config/sonar-deck/services.conf` (une ligne `unité ÉTIQUETTE`, ex. `suricata SURICATA`, `fail2ban FAIL2BAN`) pour les voir dans le panneau *Services*.
+
+## Bibliothèque de modules
+
+Le dossier [`modules/`](modules/) contient des **modules activables** : chacun s'appuie sur un outil de sécurité que vous avez (ou non) et déclare précisément ce qu'il lit, écrit et contacte.
+
+```bash
+sonar-modules list                 # état : indisponible / disponible / activé
+sonar-modules info nmap-self       # manifeste, risque, ce qui est touché
+sudo sonar-modules enable lynis    # affiche ce qui sera touché, demande confirmation
+sudo sonar-modules enable fail2ban --install   # installe aussi le paquet apt
+sudo sonar-modules disable lynis
+```
+
+| Module | Catégorie | Risque | Rôle |
+|---|---|---|---|
+| `fail2ban` | détection | local | Bannit les brute-force (SSH…) |
+| `lynis` | audit | passif | Indice de durcissement du poste |
+| `nmap-self` | audit | audit | Ports ouverts de **cette** machine uniquement |
+
+Niveaux de risque : `passive` (lecture seule), `local` (modifie cette machine), `audit` (sonde le réseau, machine locale par défaut). Aucun code n'est téléchargé : tout vient du dépôt et est relu en PR. Écrire le vôtre : [`CONTRIBUTING.md`](CONTRIBUTING.md#écrire-un-module).
 
 ## Installation
 

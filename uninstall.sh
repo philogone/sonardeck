@@ -29,7 +29,8 @@ nft delete table inet sonar_watch 2>/dev/null || true
 say "suppression des unités et binaires..."
 rm -f /etc/systemd/system/sonar-fw.service /etc/systemd/system/sonar-watch.service \
       /etc/systemd/system/sonar-events.service /etc/systemd/system/sonar-deck.service
-rm -f /usr/local/bin/kvpn /usr/local/bin/sonar-mode /usr/local/bin/sonar-events
+rm -f /usr/local/bin/kvpn /usr/local/bin/sonar-mode /usr/local/bin/sonar-events /usr/local/bin/sonar-modules
+rm -rf /usr/local/share/sonar-deck
 rm -f /usr/share/polkit-1/actions/local.sonardeck.mode.policy
 rm -rf /etc/sonar-deck /run/sonar-deck /run/sonar-mode.lock
 systemctl daemon-reload

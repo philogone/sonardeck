@@ -1,0 +1,11 @@
+name        = "lynis"
+title       = "Lynis : score de durcissement"
+description = "Affiche l'indice de durcissement du dernier audit Lynis du poste (aucun audit n'est lancé automatiquement)."
+category    = "audit"
+risk        = "passive"
+requires_commands = ["lynis"]
+apt         = ["lynis"]
+reads       = ["/var/log/lynis-report.dat (si lisible)"]
+writes      = []
+network     = false
+needs_root  = false

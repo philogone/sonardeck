@@ -1,0 +1,16 @@
+# Gabarit de module SONAR DECK. Copiez ce dossier : cp -r modules/_template modules/mon-module
+name        = "mon-module"              # = nom du dossier ; a-z, 0-9, tirets
+title       = "Titre court"
+description = "Ce que fait le module, en une ou deux phrases."
+category    = "detection"               # detection | audit | reseau | integrite | reponse
+risk        = "passive"                 # passive (lecture seule) | local (modifie cette machine) | audit (sonde le réseau)
+
+requires_commands = ["outil"]           # commandes à trouver dans le PATH
+requires_units    = []                  # services systemd (sans .service)
+apt               = ["paquet"]          # proposé par `enable --install`
+
+# Transparence : déclarez TOUT ce que le module touche (affiché avant activation)
+reads      = []
+writes     = []
+network    = false
+needs_root = false

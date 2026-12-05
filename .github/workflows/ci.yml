@@ -35,7 +35,12 @@ jobs:
           python3 -I -m py_compile /tmp/sonar-deck.py
 
       - name: Compilation Python
-        run: python3 -I -m py_compile gui/sonar-deck-gui.py gui/sonar-events
+        run: python3 -I -m py_compile gui/sonar-deck-gui.py gui/sonar-events gui/sonar-modules
+
+      - name: Modules (manifestes valides, scripts shellcheck)
+        run: |
+          SONAR_MODULES_DIR=modules python3 gui/sonar-modules doctor
+          shellcheck -S warning modules/*/*.sh
 
       - name: Filtre sonar-events
         run: |
