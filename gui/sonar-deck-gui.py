@@ -939,7 +939,7 @@ def main():
             super().__init__(title="SONAR DECK // WIREFRAME")
             self.is_widget = widget
             if widget:
-                self.set_default_size(800, 780)
+                self.set_default_size(800, 10)
             else:
                 mon = Gdk.Display.get_default().get_primary_monitor() or Gdk.Display.get_default().get_monitor(0)
                 wa = mon.get_workarea()
@@ -1018,8 +1018,9 @@ def main():
                     break
                 part.hide()
                 self.mod_panel.set_no_show_all(True) if part is self.mod_panel else self.svc_panel.set_no_show_all(True)
+            self.unmaximize()                          # KWin maximise la fenêtre si elle dépasse la zone utile à l'ouverture
             self.resize(800, 10)
-            self.place_widget()
+            GLib.timeout_add(250, self.place_widget)
             return False
 
         def place_widget(self):
@@ -1027,7 +1028,12 @@ def main():
             geo = mon.get_geometry()
             w, _h = self.get_size()
             ins = getattr(self, "insets", None) or {"top": 0, "right": 0}
-            self.move(geo.x + geo.width - w - 24 - ins["right"], geo.y + ins["top"] + 16)
+            x, y = geo.x + geo.width - w - 24 - ins["right"], geo.y + ins["top"] + 16
+            self.move(x, y)
+            gw = self.get_window()
+            want = self.get_preferred_height()[1]
+            if gw is not None and abs(gw.get_height() - want) > 4:      # le gestionnaire de fenêtres peut garder une hauteur obsolète
+                gw.move_resize(x, y, w, want)
             return False
 
         def open_console(self, *_):
@@ -1136,6 +1142,7 @@ def main():
             left.set_size_request(320, -1)
             cols.pack_start(left, False, False, 0)
             cols.pack_start(mid, True, True, 0)
+            self.mid_col = mid
             if self.is_widget:
                 col3 = mid                          # le widget garde sa mise en page compacte
             else:
@@ -1641,9 +1648,16 @@ def main():
             if self.is_widget:
                 self.threat_sw.set_visible(bool(d["threat"]["top"]))          # liste des sources : seulement s'il y en a
                 self.mod_panel.set_visible(any(m["state"] == "activé" for m in d["modules"]))
+                # alignement : le dernier panneau visible de la colonne centrale absorbe l'espace libre, comme le
+                # panneau Réseau en bas de la colonne de gauche -> les deux bords inférieurs coïncident
+                last = self.mod_panel if self.mod_panel.get_visible() else self.svc_panel
+                for pnl in (self.svc_panel, self.mod_panel):
+                    self.mid_col.child_set_property(pnl, "expand", pnl is last)
+                    self.mid_col.child_set_property(pnl, "fill", pnl is last)
             if self.is_widget and not getattr(self, "_shrunk", False):   # les panneaux masqués libèrent de la place : on recompacte
                 self._shrunk = True
-                GLib.timeout_add(900, self.fit_widget)
+                for delay in (900, 2500, 5000):                     # répété : le gestionnaire de fenêtres peut ignorer le premier essai
+                    GLib.timeout_add(delay, self.fit_widget)
             self.apply_caps(d["caps"])
             self.mod_ok_caps = d["caps"]["polkit"]
             if d["modules"] != self.mod_cur:
@@ -1785,7 +1799,7 @@ def main():
         win.mode_panel.get_parent().remove(win.mode_panel)        # le sélecteur de mode passe sous le radar
         win.left_col.pack_start(win.mode_panel, False, False, 0)
         win.mode_panel.show_all()
-        for part in (win.right_col, win.log_panel):
+        for part in (win.right_col, win.log_panel, win.ai_panel, win.threat_sw):   # masqués dès le départ : la fenêtre naît compacte
             part.hide()
         win.resize(800, 10)
         GLib.timeout_add(600, win.place_widget)

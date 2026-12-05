@@ -11,6 +11,8 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Le 
 - Le widget est **interactif sur ses boutons** : `CONSOLE` (ouvre la fenêtre complète), `P1 / P3`, sélecteur de mode, BLOQUER / CAPTURE / RAPPORT, liste des connexions (clic sur le radar) et boutons des modules ; les clics ailleurs sont destinés à traverser vers le bureau (non vérifié sur tous les compositeurs).
 
 ### Corrigé
+- Widget : les cadres du bas des deux colonnes sont **alignés** (le dernier panneau de la colonne centrale absorbe l'espace libre).
+- Widget : sous KDE, KWin pouvait **maximiser verticalement** la fenêtre à l'ouverture (hauteur supérieure à la zone utile) et la remonter sur la barre ; elle est démaximisée, recompactée et repositionnée sous la barre des tâches.
 - La console dépassait la hauteur de l'écran : mise en page en 4 colonnes, taille calée sur la zone de travail de l'écran, défilement si nécessaire.
 - Journal du honeypot illisible par la console.
 - Widget : hauteur recompactée (804 px au lieu de 1185), style plus dense, zones vides masquées, panneaux secondaires masqués automatiquement si l'écran est trop petit.
