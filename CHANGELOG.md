@@ -4,6 +4,13 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Le 
 
 ## [Non publié]
 
+### Ajouté (console)
+- **Liste du sonar** : un clic sur le radar ouvre une fenêtre listant les connexions par zone (FUITE / EXPOSED / SECURE / LAN) avec code couleur et libellé, mise à jour en direct.
+
+### Corrigé
+- La console dépassait la hauteur de l'écran : mise en page en 4 colonnes, taille calée sur la zone de travail de l'écran, défilement si nécessaire.
+- Journal du honeypot illisible par la console.
+
 ### Sécurité
 - **Audit de code, passe n°1** ([`docs/security-audit.md`](docs/security-audit.md)) : garde-fous de `sonar-incident` (IPv6 mappée, zones), livraison de rapport sans suivi de lien symbolique, un vrai root ignore l'environnement, vérification de propriété des modules avant exécution des hooks, plafonds du honeypot.
 
