@@ -1081,9 +1081,9 @@ def main():
             self.radar.connect("button-press-event", lambda *_: self.show_radar_list())
             self.radar.set_tooltip_text("Clic : liste détaillée des connexions, par zone")
             p.pack_start(self.radar, False, False, 0)
-            list_btn = Gtk.Button(label="LISTE DES CONNEXIONS  (clic sur le sonar)")
-            list_btn.connect("clicked", lambda *_: self.show_radar_list())
-            p.pack_start(list_btn, False, False, 2)
+            self.list_btn = Gtk.Button(label="LISTE DES CONNEXIONS  (clic sur le sonar)")
+            self.list_btn.connect("clicked", lambda *_: self.show_radar_list())
+            p.pack_start(self.list_btn, False, False, 2)
             self.radar_lbl = Gtk.Label(label="--", xalign=0)
             p.pack_start(self.radar_lbl, False, False, 0)
             self.leaks_seen = set()
@@ -1563,11 +1563,14 @@ def main():
             self.cur_mode = d["mode"]
             self.last_d = d
             self.update_ai(d)
+            if self.is_widget and not getattr(self, "_shrunk", False):   # les panneaux masqués libèrent de la place : on recompacte
+                self._shrunk = True
+                GLib.timeout_add(900, lambda: (self.resize(800, 10), self.place_widget(), False)[2])
             self.apply_caps(d["caps"])
             self.mod_ok_caps = d["caps"]["polkit"]
             if d["modules"] != self.mod_cur:
                 self.rebuild_modules(d["modules"])
-            self.ir_box.set_visible(d["caps"].get("incident", False) and d["threat"]["sensor"])
+            self.ir_box.set_visible(not self.is_widget and d["caps"].get("incident", False) and d["threat"]["sensor"])
             if d["service_list"] != self.svc_cur:
                 self.rebuild_services(d["service_list"])
             for key, b in self.mode_btns.items():
@@ -1698,6 +1701,7 @@ def main():
                 return False
             GLib.timeout_add(6000, shot_list)
     if widget:
+        win.list_btn.hide()
         for part in (win.mode_panel, win.right_col, win.log_panel):
             part.hide()
         win.resize(800, 10)

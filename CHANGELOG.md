@@ -10,6 +10,7 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Le 
 ### Corrigé
 - La console dépassait la hauteur de l'écran : mise en page en 4 colonnes, taille calée sur la zone de travail de l'écran, défilement si nécessaire.
 - Journal du honeypot illisible par la console.
+- Widget : hauteur recompactée une fois les panneaux masqués (965 px au lieu de 1185), boutons inutiles masqués (le widget ne reçoit pas les clics).
 
 ### Sécurité
 - **Audit de code, passe n°1** ([`docs/security-audit.md`](docs/security-audit.md)) : garde-fous de `sonar-incident` (IPv6 mappée, zones), livraison de rapport sans suivi de lien symbolique, un vrai root ignore l'environnement, vérification de propriété des modules avant exécution des hooks, plafonds du honeypot.
