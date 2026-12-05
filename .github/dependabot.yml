@@ -1,0 +1,7 @@
+# Met à jour les actions GitHub épinglées par empreinte (une PR par mise à jour, à relire avant de fusionner).
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly

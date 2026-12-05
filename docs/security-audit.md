@@ -48,7 +48,7 @@
 | R-03 | Installation d'Ollama | Le script officiel est téléchargé et exécuté en root (étape facultative). |
 | R-06 | Kill-switch | Non vérifié formellement ; fuites possibles aux marges (voir *Limites connues*). Testez avec `sudo kvpn check`. |
 | R-07 | Honeypot | Écoute sur toutes les interfaces (par conception), ports non privilégiés, sans privilèges, sans connexion sortante. |
-| R-08 | Chaîne d'approvisionnement | Les actions GitHub de la CI sont référencées par étiquette (`@v4`) et non par empreinte ; pas de versions signées. |
+| R-08 | Chaîne d'approvisionnement | Les actions GitHub de la CI sont désormais **épinglées par empreinte** (Dependabot propose les mises à jour) et la CI tourne en lecture seule ; il reste que les versions (`.deb`) ne sont pas signées (seulement une somme SHA-256). |
 | R-09 | Pas d'audit indépendant | Cette revue est interne. |
 
 ## Reproduire les contrôles
@@ -62,7 +62,7 @@ SONAR_MODULES_DIR=modules python3 gui/sonar-modules doctor
 ## Suite
 
 1. ~~Corriger R-04/R-05~~ **Fait** (F-08, F-09).
-2. Épingler les actions CI par empreinte et signer les versions.
+2. ~~Épingler les actions CI par empreinte~~ **Fait** ; reste à signer les versions.
 3. ~~Tests automatisés des garde-fous de `sonar-incident` en CI.~~ **Fait** ([`tests/incident/`](../tests/incident/test_guardrails.py), 17 tests : adresses protégées — machine, passerelle, DNS, Wazuh, NetBird, endpoint WireGuard —, formes IPv6 mappée/zone, bornes de durée, `env` ignoré par un vrai root, livraison de rapport face à des liens symboliques). Un sabotage volontaire de chacun de ces garde-fous fait échouer les tests.
 4. **Recherche d'un relecteur indépendant.** Les rapports sont reçus via [`SECURITY.md`](../SECURITY.md).
 

@@ -10,6 +10,7 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Le 
 ### Sécurité
 - **Polkit : retirer la protection exige une authentification à chaque fois** (F-08). Nouveau helper `sonar-mode-arm` (`vpn`, `profiles`, authentification mémorisée) ; `direct`, `tor` et `newid` passent par `sonar-mode`, action `auth_admin`. Auparavant une authentification valide ~5 min permettait de désarmer le kill-switch sans invite.
 - Lanceurs `.desktop` : chemin du `$HOME` correctement échappé (F-09) ; l'autostart du widget passe par `sonar-deck-widget-start`.
+- **CI durcie** (R-08) : action `checkout` épinglée par empreinte de commit, jeton en lecture seule sur la CI, Dependabot pour les mises à jour des actions.
 - **Tests des garde-fous de `sonar-incident` en CI** (`tests/incident/`, 17 tests) : adresses protégées jamais bloquées (y compris sous forme IPv6 mappée), bornes de durée, environnement ignoré par un vrai root, livraison de rapport sans suivi de lien symbolique.
 
 ### Documentation
