@@ -45,7 +45,7 @@ SONAR DECK est un ensemble de scripts et d'une interface de bureau pour **Debian
 - [Architecture](#architecture)
 - [Prérequis](#prérequis)
 - [Modules et dépendances](#modules-et-dépendances)
-- [Bibliothèque de modules](#bibliothèque-de-modules)
+- [Bibliothèque de modules](#bibliothèque-de-modules) : [détection](#détection-et-blocage) · [incident](#réponse-à-incident-et-leurres) · [réseau](#réseau) · [audit](#audit-et-intégrité)
 - [Installation](#installation)
 - [Utilisation](#utilisation)
 - [Les trois modes réseau](#les-trois-modes-réseau)
@@ -148,17 +148,47 @@ sudo sonar-modules enable fail2ban --install   # installe aussi le paquet apt
 sudo sonar-modules disable lynis
 ```
 
-| Module | Catégorie | Risque | Rôle |
+Trois niveaux de **risque** (déclarés dans chaque manifeste, affichés avant activation) :
+`passif` = lecture seule, rien n'est modifié · `local` = modifie cette machine (règles de pare-feu, service, fichiers) · `audit` = envoie des paquets, uniquement vers cette machine.
+Le menu d'installation classe aussi chaque module : **RECOMMANDÉ** (à activer pour tout poste), **UTILE**, **AVANCÉ** (pour qui sait l'exploiter).
+
+### Détection et blocage
+
+| Module | Niveau | Risque | Ce qu'il fait | Ce qu'il touche |
+|---|---|---|---|---|
+| `crowdsec` | RECOMMANDÉ | local | Détecte brute-force et scans, **bloque automatiquement** via nftables et applique une liste de menaces communautaire ([CrowdSec](https://www.crowdsec.net)). | Ajoute le dépôt apt officiel (après confirmation), `/etc/crowdsec`, règles nftables du bouncer. **Partage des métadonnées de signal** (IP attaquante, scénario, heure) : consentement explicite demandé, refus possible (`sonar-modules info crowdsec`). |
+| `fail2ban` | UTILE | local | Bannit temporairement les IP qui échouent à s'authentifier (SSH…). | Règles de pare-feu dynamiques. Redondant avec CrowdSec, qui en fait plus. |
+| `ufw` | RECOMMANDÉ | passif | Affiche l'état du pare-feu UFW. | Rien (lecture). |
+| `suricata` | AVANCÉ | passif | Affiche l'état du moteur IDS ; ses alertes alimentent le cadran. | Lit `/var/log/suricata/fast.log`. Suricata doit être configuré à part (règles, interface). |
+| `auditd` | UTILE | passif | État du démon d'audit Linux. | Rien (lecture). |
+| `arpwatch` | UTILE | passif | Signale les nouveaux appareils (IP/MAC) sur le réseau local. | Rien (lecture du service). |
+
+### Réponse à incident et leurres
+
+| Module | Niveau | Risque | Ce qu'il fait | Ce qu'il touche |
+|---|---|---|---|---|
+| `incident` | RECOMMANDÉ | local | Boutons BLOQUER / CAPTURE / RAPPORT : blocage temporaire avec garde-fous, capture limitée à la source, identification passive (DNS inverse, whois), rapport JSON/MD/HTML avec MITRE ATT&CK. **Aucune contre-attaque.** | Table nftables temporaire `sonar_ir`, `/var/lib/sonar-deck/incidents/`. |
+| `opencanary` | UTILE | local | **Pièges réseau** ([OpenCanary](https://github.com/thinkst/opencanary)) : faux SSH (2222), Telnet (2323), FTP (2121). Personne de légitime n'y touche : toute connexion est un signal d'intrusion fiable. | Environnement Python isolé `/opt/sonar-deck/opencanary`, service sans privilèges, journal `/var/log/opencanary/`. |
+
+### Réseau
+
+| Module | Niveau | Risque | Ce qu'il fait | Ce qu'il touche |
+|---|---|---|---|---|
+| `opensnitch` | UTILE | local | **Pare-feu applicatif** : demande, programme par programme, d'autoriser ou refuser les connexions sortantes ([OpenSnitch](https://github.com/evilsocket/opensnitch)). Complète le radar, qui voit les connexions mais ne filtre pas par programme. | Table nftables dédiée, `/etc/opensnitchd`. Aucun binaire téléchargé automatiquement. |
+
+### Audit et intégrité
+
+| Module | Niveau | Risque | Ce qu'il fait |
 |---|---|---|---|
-| `fail2ban` | détection | local | Bannit les brute-force (SSH…) |
-| `lynis` | audit | passif | Indice de durcissement du poste |
-| `nmap-self` | audit | audit | Ports ouverts de **cette** machine uniquement |
-| `incident` | réponse | local | Bloquer, capturer, identifier, rapport (voir ci-dessous) |
-| `crowdsec` | détection | local | **Blocage automatique** + liste de menaces communautaire ([CrowdSec](https://www.crowdsec.net)) ; partage des métadonnées de signal avec CrowdSec, voir `sonar-modules info crowdsec` |
-| `opensnitch` | réseau | local | **Pare-feu applicatif** : autorise/refuse chaque programme sortant ([OpenSnitch](https://github.com/evilsocket/opensnitch)) ; installation guidée, aucun binaire téléchargé automatiquement |
-| `opencanary` | réponse | local | **Pièges réseau** (honeypot) via [OpenCanary](https://github.com/thinkst/opencanary) de Thinkst |
-| `ufw` · `arpwatch` · `apparmor` · `auditd` · `suricata` | détection | passif | État affiché dans la console |
-| `rkhunter` · `chkrootkit` · `clamav` · `aide` | intégrité | passif | État / dernier contrôle |
+| `lynis` | UTILE | passif | Affiche l'indice de durcissement du dernier audit Lynis (aucun audit lancé automatiquement). |
+| `nmap-self` | AVANCÉ | audit | Ports ouverts de **cette** machine uniquement (127.0.0.1 et ses propres adresses). |
+| `apparmor` | RECOMMANDÉ | passif | État du confinement AppArmor. |
+| `rkhunter` | UTILE | passif | Date et résultat du dernier contrôle de rootkits. |
+| `chkrootkit` | AVANCÉ | passif | Présence de l'outil (contrôle ponctuel, à lancer vous-même). |
+| `clamav` | UTILE | passif | État du démon antivirus et des signatures. |
+| `aide` | AVANCÉ | passif | Présence de la base d'intégrité des fichiers. |
+
+Chaque module a sa fenêtre de **santé** (OK / ATTENTION / KO, avec la cause d'un échec) dans la console et le widget. Pour écrire le vôtre : copiez [`modules/_template`](modules/_template) (manifeste TOML + scripts `status.sh` / `view.sh` / `enable.sh`) ; la CI valide le manifeste.
 
 ### Indicateur de connexion sécurisée
 

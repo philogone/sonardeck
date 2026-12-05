@@ -62,6 +62,36 @@ Every third-party piece is detected at runtime; its absence disables *only* the 
 
 **Your own services:** list them in `~/.config/sonar-deck/services.conf` (one `unit LABEL` per line, e.g. `suricata SURICATA`) to show them in the *Services* panel.
 
+## Module library
+
+The [`modules/`](modules/) folder holds **optional modules**. Each one wraps a proven security tool and declares exactly what it reads, writes and contacts in a TOML manifest. Nothing is enabled without a confirmation that shows this.
+
+```bash
+sonar-modules list                          # unavailable / available / enabled
+sonar-modules info crowdsec                 # manifest, risk, what is touched
+sudo sonar-modules enable lynis             # shows what will be touched, asks to confirm
+sudo sonar-modules enable fail2ban --install   # also installs the apt package
+sudo sonar-modules disable lynis
+```
+
+**Risk levels:** `passive` = read-only · `local` = changes this machine (firewall rules, a service, files) · `audit` = sends packets, only to this machine. The install menu also ranks each module **RECOMMENDED**, **USEFUL** or **ADVANCED**.
+
+| Module | Level | Risk | What it does |
+|---|---|---|---|
+| `crowdsec` | RECOMMENDED | local | Detects brute-force and scans, **blocks automatically** through nftables, applies a community threat list ([CrowdSec](https://www.crowdsec.net)). Shares signal metadata with CrowdSec: explicit consent is asked, opt-out documented (`sonar-modules info crowdsec`). |
+| `fail2ban` | USEFUL | local | Temporarily bans IPs that fail to authenticate. Redundant with CrowdSec, which does more. |
+| `ufw` | RECOMMENDED | passive | Shows the UFW firewall state. |
+| `suricata` | ADVANCED | passive | Shows the IDS state; its alerts feed the dial. Suricata itself needs its own setup (rules, interface). |
+| `auditd` · `arpwatch` | USEFUL | passive | Audit daemon state; new IP/MAC devices on the LAN. |
+| `incident` | RECOMMENDED | local | BLOCK / CAPTURE / REPORT buttons: temporary block with safeguards, source-limited capture, passive identification (reverse DNS, whois), JSON/MD/HTML report with MITRE ATT&CK. **No hack-back.** |
+| `opencanary` | USEFUL | local | **Decoys** ([OpenCanary](https://github.com/thinkst/opencanary)): fake SSH (2222), Telnet (2323), FTP (2121). Nobody legitimate touches them, so any hit is a reliable intrusion signal. Isolated Python env, unprivileged service. |
+| `opensnitch` | USEFUL | local | **Application firewall**: allow or deny outgoing connections per program ([OpenSnitch](https://github.com/evilsocket/opensnitch)). No binary is downloaded automatically. |
+| `lynis` · `nmap-self` | USEFUL · ADVANCED | passive · audit | Hardening score; open ports of **this** machine only. |
+| `apparmor` | RECOMMENDED | passive | Confinement state. |
+| `rkhunter` · `chkrootkit` · `clamav` · `aide` | USEFUL / ADVANCED | passive | Last rootkit check, tool presence, antivirus and signature state, integrity database presence. |
+
+Each module has a **health** window (OK / WARNING / FAIL with the cause) in the console and the widget. To write your own, copy [`modules/_template`](modules/_template); CI validates the manifest.
+
 ## Install
 
 | Your need | Commands |

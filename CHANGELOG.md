@@ -4,6 +4,9 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Le 
 
 ## [Non publié]
 
+### Documentation
+- README (FR et EN) : section **Bibliothèque de modules** réécrite par catégorie, avec niveau d'importance, risque, ce que chaque module lit/écrit et le partage de données ; la version anglaise n'avait pas cette section.
+
 ### Ajouté (widget)
 - **Réglages du widget** (`RÉGLAGES`) : choix des panneaux affichés, mémorisé ; **ajustement automatique** à la hauteur de l'écran, recalculé à chaque changement (le widget ne sort plus par le bas) ; lignes de modules compactes (`VOIR` seul, `DÉSACTIVER` dans la fenêtre du module).
 - **Image d'aperçu de lien** (`docs/assets/social-preview.png`, 1280×640) et bannière mise à jour (Debian · Ubuntu · Parrot OS).
