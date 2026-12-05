@@ -139,7 +139,7 @@ Report vulnerabilities as described in [`SECURITY.md`](SECURITY.md).
 - **Hostname endpoints:** with the kill-switch armed and the VPN down, DNS is blocked; resolve before arming (Proton profiles use IPs).
 - The intrusion sensor only sees *inbound connections to this host*; it is an indicator, not an IDS. It is rate-limited and may be noisy on hostile networks.
 - Leak detection is not possible in TOR mode (transparent redirection).
-- Widget tested on KDE Plasma only. IPv6 is handled but less tested than IPv4.
+- Widget tested on KDE Plasma only (the taskbar position is read over D-Bus; on other desktops the widget ignores the panel and may overlap it). IPv6 is handled but less tested than IPv4.
 
 ## Roadmap
 

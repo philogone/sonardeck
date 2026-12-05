@@ -417,7 +417,7 @@ Signalement de vulnérabilité : voir [`SECURITY.md`](SECURITY.md).
 - **`Endpoint` en nom d'hôte** : kill-switch armé et VPN coupé, le DNS est bloqué ; l'hôte doit être résolu *avant* l'armement (les profils Proton utilisent des IP).
 - **Capteur d'intrusion** : il ne voit que les connexions *entrantes vers la machine* (pas le trafic transitant, ni les attaques internes à l'hôte). Il est limité en débit et peut être bruyant sur un réseau hostile.
 - **Détection de fuite** : en mode TOR, la classification « hors tunnel » n'est pas possible (la redirection est transparente) ; toutes les connexions y sont classées `TOR`.
-- **Widget** : testé sur KDE Plasma (KWin, XWayland). GNOME/Mutter ne respecte pas toujours « en arrière-plan » ; non testé.
+- **Widget** : testé sur KDE Plasma (KWin, XWayland). GNOME/Mutter ne respecte pas toujours « en arrière-plan » ; non testé. La position de la barre des tâches est lue via D-Bus sous Plasma ; ailleurs le widget l'ignore et peut la recouvrir.
 - **`ss -p`** : un utilisateur non privilégié ne voit que les noms de ses propres processus.
 - IPv6 : géré (ICMPv6/NDP, endpoints IPv6) mais moins testé qu'IPv4.
 

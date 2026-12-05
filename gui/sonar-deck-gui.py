@@ -886,7 +886,27 @@ combobox button { padding: 4px 8px; }
 WIDGET_CSS = """
 window { background-color: transparent; }
 label { text-shadow: 0 0 4px rgba(0,0,0,0.95), 0 0 2px rgba(0,0,0,0.95); }
+* { font-size: 11px; }
+.panel { padding: 5px 7px; }
+.ptitle { margin-bottom: 2px; padding-bottom: 1px; }
 """
+
+
+def panel_insets():
+    """Marges réservées par la barre des tâches (GTK sous XWayland ne les voit pas). KDE Plasma uniquement ;
+    ailleurs, ou en cas d'échec : aucune marge."""
+    ins = {"top": 0, "bottom": 0, "left": 0, "right": 0}
+    for tool in ("qdbus6", "qdbus", "qdbus-qt6"):
+        if shutil.which(tool):
+            out = sh([tool, "org.kde.plasmashell", "/PlasmaShell", "org.kde.PlasmaShell.evaluateScript",
+                      'var a=panels(); for (var i=0;i<a.length;i++){print("PANEL "+a[i].location+" "+a[i].height+" "+a[i].floating)}'],
+                     timeout=3)
+            for line in out.splitlines():
+                m = re.match(r"PANEL (top|bottom|left|right) (\d+) (true|false)", line.strip())
+                if m:
+                    ins[m.group(1)] = max(ins[m.group(1)], int(m.group(2)) + (10 if m.group(3) == "true" else 0))
+            break
+    return ins
 
 
 def hex_rgba(hexstr, alpha):
@@ -971,11 +991,26 @@ def main():
                 gw.set_pass_through(True)                      # click-through : le bureau reste utilisable
                 gw.input_shape_combine_region(cairo.Region(), 0, 0)
 
+        def fit_widget(self):
+            """Compacte le widget et, s'il dépasse encore ~70 % de la hauteur de l'écran, masque les panneaux secondaires."""
+            mon = Gdk.Display.get_default().get_primary_monitor() or Gdk.Display.get_default().get_monitor(0)
+            self.insets = panel_insets()
+            limit = min(int(mon.get_geometry().height * 0.78), mon.get_geometry().height - self.insets["top"] - self.insets["bottom"] - 40)
+            for part in (self.mod_panel, self.svc_panel):                      # du moins au plus important
+                if self.get_preferred_height()[1] <= limit:
+                    break
+                part.hide()
+                self.mod_panel.set_no_show_all(True) if part is self.mod_panel else self.svc_panel.set_no_show_all(True)
+            self.resize(800, 10)
+            self.place_widget()
+            return False
+
         def place_widget(self):
             mon = Gdk.Display.get_default().get_primary_monitor() or Gdk.Display.get_default().get_monitor(0)
             geo = mon.get_geometry()
             w, _h = self.get_size()
-            self.move(geo.x + geo.width - w - 24, geo.y + 56)
+            ins = getattr(self, "insets", None) or {"top": 0, "right": 0}
+            self.move(geo.x + geo.width - w - 24 - ins["right"], geo.y + ins["top"] + 16)
             return False
 
         def toggle_phosphor(self, *_):
@@ -1105,6 +1140,7 @@ def main():
             self.dial = ThreatDial()
             p.pack_start(self.dial, False, False, 0)
             sw, self.threat_buf, _ = self.text_area(74)
+            self.threat_sw = sw
             p.pack_start(sw, False, False, 0)
             self.ir_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
             self.ir_combo = Gtk.ComboBoxText()
@@ -1563,9 +1599,12 @@ def main():
             self.cur_mode = d["mode"]
             self.last_d = d
             self.update_ai(d)
+            if self.is_widget:
+                self.threat_sw.set_visible(bool(d["threat"]["top"]))          # liste des sources : seulement s'il y en a
+                self.mod_panel.set_visible(any(m["state"] == "activé" for m in d["modules"]))
             if self.is_widget and not getattr(self, "_shrunk", False):   # les panneaux masqués libèrent de la place : on recompacte
                 self._shrunk = True
-                GLib.timeout_add(900, lambda: (self.resize(800, 10), self.place_widget(), False)[2])
+                GLib.timeout_add(900, self.fit_widget)
             self.apply_caps(d["caps"])
             self.mod_ok_caps = d["caps"]["polkit"]
             if d["modules"] != self.mod_cur:
