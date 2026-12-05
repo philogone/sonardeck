@@ -155,6 +155,7 @@ sudo sonar-modules disable lynis
 | `nmap-self` | audit | audit | Ports ouverts de **cette** machine uniquement |
 | `incident` | réponse | local | Bloquer, capturer, identifier, rapport (voir ci-dessous) |
 | `crowdsec` | détection | local | **Blocage automatique** + liste de menaces communautaire ([CrowdSec](https://www.crowdsec.net)) ; partage des métadonnées de signal avec CrowdSec, voir `sonar-modules info crowdsec` |
+| `opensnitch` | réseau | local | **Pare-feu applicatif** : autorise/refuse chaque programme sortant ([OpenSnitch](https://github.com/evilsocket/opensnitch)) ; installation guidée, aucun binaire téléchargé automatiquement |
 | `opencanary` | réponse | local | **Pièges réseau** (honeypot) via [OpenCanary](https://github.com/thinkst/opencanary) de Thinkst |
 | `ufw` · `arpwatch` · `apparmor` · `auditd` · `suricata` | détection | passif | État affiché dans la console |
 | `rkhunter` · `chkrootkit` · `clamav` · `aide` | intégrité | passif | État / dernier contrôle |
@@ -200,7 +201,20 @@ Niveaux de risque : `passive` (lecture seule), `local` (modifie cette machine), 
 
 ## Installation
 
-### Choisissez la vôtre
+### Le plus simple : le paquet `.deb`
+
+Téléchargez `sonar-deck_*_all.deb` et `SHA256SUMS` depuis la page [Releases](https://github.com/philogone/sonardeck/releases) (à partir de la première version publiée), vérifiez l'empreinte, puis :
+
+```bash
+sha256sum -c --ignore-missing SHA256SUMS
+sudo apt install ./sonar-deck_*_all.deb     # copie les fichiers, ne modifie rien d'autre
+sudo sonar-deck-setup                       # active pour votre compte, puis menu des modules
+sudo sonar-deck-deploy                      # facultatif : VPN + kill-switch (Proton recommandé, tout WireGuard accepté)
+```
+
+Vous pouvez aussi le construire vous-même : `packaging/build-deb.sh` (résultat dans `dist/`).
+
+### Depuis les sources — choisissez la vôtre
 
 | Votre besoin | Commandes |
 |---|---|
@@ -428,8 +442,8 @@ Signalement de vulnérabilité : voir [`SECURITY.md`](SECURITY.md).
 
 ## Feuille de route
 
-- **S'appuyer sur l'existant** : honeypot = OpenCanary, blocage et listes de menaces = CrowdSec (livrés en bêta) ; à venir : modules OpenSnitch (pare-feu applicatif), installation en un paquet `.deb`, redirection de ports vers les leurres, export STIX, intégration Wazuh.
-- **Confiance** : tests de fuite et de garde-fous automatisés en CI, relecture de sécurité indépendante, niveau de validation de chaque fonction indiqué dans [`docs/comparison.md`](docs/comparison.md).
+- **S'appuyer sur l'existant** : honeypot = OpenCanary, blocage et listes de menaces = CrowdSec, pare-feu applicatif = OpenSnitch, installation par paquet `.deb` (livrés en bêta) ; à venir : redirection de ports vers les leurres, export STIX, intégration Wazuh.
+- **Confiance** : le **test de fuite du kill-switch tourne en CI** (voir [`tests/leak`](tests/leak)) ; à venir : tests des garde-fous d'incident, relecture de sécurité indépendante, niveau de validation de chaque fonction indiqué dans [`docs/comparison.md`](docs/comparison.md).
   *Hors périmètre, par principe :* toute action offensive envers un tiers (« hack back »).
 - **Audit de sécurité du code** : passe n°1 (revue interne) **réalisée**, résultats dans [`docs/security-audit.md`](docs/security-audit.md) (7 constats corrigés, risques résiduels listés). À venir : tests automatisés des garde-fous en CI, et recherche d'un **relecteur indépendant** avant toute version stable.
 - Validation du mode TOR avec un mesh NetBird.

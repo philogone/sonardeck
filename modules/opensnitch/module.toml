@@ -1,0 +1,14 @@
+name        = "opensnitch"
+title       = "OpenSnitch : pare-feu applicatif (qui sort vers où)"
+description = "Intercepte les connexions SORTANTES et vous demande, application par application, d'autoriser ou de refuser. Complète SONAR DECK, qui voit les connexions mais ne filtre pas par programme. Paquets du projet OpenSnitch (daemon + interface)."
+importance  = "useful"
+why         = "Empêche un programme inconnu de « téléphoner » sans que vous le sachiez ; chaque nouvelle destination vous est demandée."
+category    = "reseau"
+risk        = "local"
+requires_commands = ["opensnitchd"]
+requires_units    = ["opensnitch"]
+apt         = ["opensnitch", "python3-opensnitch-ui"]
+reads       = ["connexions sortantes de tous les programmes", "processus (eBPF)"]
+writes      = ["règles nftables d'OpenSnitch (table dédiée)", "/etc/opensnitchd", "service opensnitch"]
+network     = false
+needs_root  = true

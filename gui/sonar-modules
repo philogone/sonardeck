@@ -249,6 +249,8 @@ def wiz_table(mods, sel):
     print("  " + "-" * 92)
     for i, m in enumerate(mods, 1):
         st = state_of(m)
+        if st == "indisponible" and m.get("apt"):
+            st = "à installer"
         mark = "[x]" if m["name"] in sel else "[ ]"
         print(f"  {i:<2} {mark}  {IMPORTANCE.get(m.get('importance'), '?'):<11} {st:<13} {m['name']:<13} {m['title']}")
     print("\n  Aucun module n'est nécessaire au fonctionnement de base (console, radar, cadran, widget).")
@@ -266,7 +268,8 @@ def cmd_wizard(args):
         for m in mods:
             print(f"{m['name']:<12} {IMPORTANCE.get(m.get('importance'), '?'):<11} {state_of(m):<12} {m['why']}")
         return
-    rec = {m["name"] for m in mods if m.get("importance") == "recommended" and state_of(m) != "indisponible"}
+    rec = {m["name"] for m in mods if m.get("importance") == "recommended"
+           and (state_of(m) != "indisponible" or m.get("apt"))}   # installable via apt = proposé et présélectionné
     sel = {n for n in (m["name"] for m in mods) if enabled(n)}
     if "--select" in args:
         sel = {n.strip() for n in arg("--select").split(",") if n.strip()}
@@ -317,6 +320,14 @@ def cmd_wizard(args):
     if os.geteuid() != 0:
         sys.exit("sonar-modules : l'activation exige root (sudo).")
     for m in todo:
+        if m.get("data_sharing") and interactive:
+            print(f"\n  {m['name']} : DONNÉES PARTAGÉES AVEC UN TIERS : {m['data_sharing']}")
+            try:
+                ok = input("  Accepter et installer ? [o/N] ").strip().lower() in ("o", "oui", "y", "yes")
+            except EOFError:
+                ok = False
+            if not ok:
+                print(f"     {m['name']} ignoré."); continue
         try:
             print(f"  -> activation de {m['name']}…")
             enable_module(m, install=True)

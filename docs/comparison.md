@@ -16,13 +16,14 @@ Ce n'est **pas** : un antivirus, un pare-feu applicatif, un SIEM, un fournisseur
 | Blocage automatique, listes de menaces | [CrowdSec](https://www.crowdsec.net) (+ bouncer nftables) | `crowdsec` |
 | Bannissement local | fail2ban | `fail2ban` |
 | Audit de durcissement | Lynis | `lynis` |
+| Pare-feu applicatif | [OpenSnitch](https://github.com/evilsocket/opensnitch) | `opensnitch` |
 | VPN | tout fournisseur WireGuard ; **Proton VPN recommandé** (offre gratuite, vérifiez les conditions actuelles) | `kvpn` |
 
 ## Face aux autres catégories
 
 | Catégorie | Exemples | Ce qu'ils font mieux | Ce que SONAR DECK apporte en plus |
 |---|---|---|---|
-| Pare-feu applicatif | OpenSnitch, Portmaster, Little Snitch pour Linux | Autoriser / refuser **par application**, règles fines | Vue unifiée avec le VPN et la détection d'intrusion (un module OpenSnitch est prévu) |
+| Pare-feu applicatif | OpenSnitch, Portmaster, Little Snitch pour Linux | Autoriser / refuser **par application**, règles fines | Vue unifiée avec le VPN et la détection d'intrusion ; OpenSnitch s'active via le module `opensnitch` |
 | Applications VPN | Mullvad, Proton | Kill-switch éprouvé, client officiel | Fonctionne avec n'importe quel fournisseur WireGuard, détection de fuite, modes DIRECT / VPN / TOR exclusifs |
 | Prévention d'intrusion | fail2ban, CrowdSec | Détection et blocage | Nous les **pilotons** et affichons leur état |
 | Honeypots | Cowrie, OpenCanary, T-Pot | Émulation riche | Nous intégrons OpenCanary |
@@ -41,9 +42,10 @@ Ce n'est **pas** : un antivirus, un pare-feu applicatif, un SIEM, un fournisseur
 | Fonction | État |
 |---|---|
 | Console, radar, cadran, widget | testés sur Parrot OS 7.4 / KDE Plasma ; **autres bureaux non validés** |
-| Kill-switch nftables | testé sur une machine ; **pas encore de test de fuite automatisé** |
+| Kill-switch nftables | testé sur une machine **et par un test de fuite automatisé en CI** (règles réelles dans des espaces réseau jetables : IPv4/IPv6, DNS, endpoint exact, entrant). Ne couvre pas le tunnel WireGuard réel ni NetBird/TOR |
 | Modes VPN / TOR | VPN utilisable ; TOR avec NetBird/Wazuh **non validé** |
-| Modules `crowdsec`, `opencanary` | écrits d'après la documentation officielle ; installation réelle non encore rejouée sur Debian et Ubuntu vierges |
+| Modules `crowdsec`, `opencanary`, `opensnitch` | écrits d'après la documentation officielle ; installation réelle non encore rejouée sur Debian et Ubuntu vierges |
+| Paquet `.deb` | construit et inspecté en CI ; installation réelle sur Debian/Ubuntu vierges à rejouer |
 | Audit de code | revue interne uniquement ([`security-audit.md`](security-audit.md)) ; **pas d'audit indépendant** |
 
 Le projet est jeune et maintenu par une personne. Les retours de test et relectures sont précieux.

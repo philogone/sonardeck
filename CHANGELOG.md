@@ -4,6 +4,14 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Le 
 
 ## [Non publié]
 
+### Ajouté
+- **Test de fuite du kill-switch** (`tests/leak/`) : les règles réelles de `kvpn fw render` sont chargées dans des espaces réseau jetables face à un faux Internet ; vérifie IPv4/IPv6, DNS (y compris vers le LAN), port exact de l'Endpoint, trafic entrant et retour à la normale. Exécuté en CI ; un sabotage volontaire est bien détecté.
+- **Paquet `.deb`** (`packaging/build-deb.sh`, workflow `release` sur tag `v*`) : copie les fichiers dans `/usr/share/sonar-deck` et fournit `sonar-deck-setup` / `sonar-deck-deploy` / `sonar-deck-uninstall` ; rien n'est activé automatiquement.
+- Module **`opensnitch`** (pare-feu applicatif) : paquets apt si disponibles, sinon instructions vers les `.deb` officiels (aucun binaire téléchargé automatiquement).
+
+### Corrigé
+- Le menu des modules **présélectionne désormais les modules recommandés installables** (CrowdSec n'était pas proposé tant qu'il n'était pas installé) et demande un **consentement explicite** pour tout module qui partage des données (CrowdSec). `fail2ban` passe en « utile » (CrowdSec fait de même en plus complet).
+
 ### Modifié (s'appuyer sur l'existant)
 - **Honeypot : [OpenCanary](https://github.com/thinkst/opencanary)** remplace notre leurre maison (`sonar-honeypot` supprimé). Module `opencanary` : environnement Python isolé, versions figées (`constraints.txt`), service sans privilèges, faux SSH/Telnet/FTP sur ports non privilégiés ; les rapports d'incident lisent son journal JSON.
 - **Blocage et listes de menaces : [CrowdSec](https://www.crowdsec.net)** (nouveau module `crowdsec`) : dépôt apt officiel signé ajouté après confirmation (`prepare.sh`), moteur + bouncer nftables. Les manifestes déclarent désormais un champ `data_sharing` affiché avant activation (CrowdSec partage des métadonnées de signal).
