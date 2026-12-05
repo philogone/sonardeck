@@ -1,0 +1,60 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Installer les outils
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y shellcheck python3-gi gir1.2-gtk-3.0 python3-gi-cairo
+
+      - name: Syntaxe Bash
+        run: |
+          for f in deploy/sonar-deck-deploy.sh gui/install.sh gui/sonar-mode uninstall.sh; do
+            bash -n "$f"
+          done
+
+      - name: ShellCheck
+        run: shellcheck -S warning deploy/sonar-deck-deploy.sh gui/install.sh gui/sonar-mode uninstall.sh
+
+      - name: Extraire et vérifier kvpn et le tableau de bord web (embarqués dans le déploiement)
+        run: |
+          awk "/^    cat <<'KVPN_EOF'/{f=1;next}/^KVPN_EOF/{f=0}f" deploy/sonar-deck-deploy.sh > /tmp/kvpn
+          awk "/^    cat <<'PY_EOF'/{f=1;next}/^PY_EOF/{f=0}f" deploy/sonar-deck-deploy.sh > /tmp/sonar-deck.py
+          test -s /tmp/kvpn && test -s /tmp/sonar-deck.py
+          bash -n /tmp/kvpn
+          shellcheck -S warning /tmp/kvpn
+          python3 -I -m py_compile /tmp/sonar-deck.py
+
+      - name: Compilation Python
+        run: python3 -I -m py_compile gui/sonar-deck-gui.py gui/sonar-events
+
+      - name: Filtre sonar-events
+        run: |
+          printf '%s\n' \
+            '1796457844.1 pc kernel: SONAR_PROBE: SRC=203.0.113.9 PROTO=TCP DPT=22' \
+            '1796457845.2 pc sshd[1]: Failed password for root' \
+            '1796457846.3 pc systemd[1]: Started x.' | python3 gui/sonar-events --stdin | tee /tmp/ev
+          test "$(wc -l < /tmp/ev)" -eq 2
+
+      - name: Règles nftables (sonde passive)
+        run: |
+          sudo apt-get install -y nftables
+          sudo nft -c -f gui/watch.nft
+
+      - name: Politique polkit (XML valide)
+        run: python3 -c "import xml.dom.minidom as m; m.parse('gui/local.sonardeck.mode.policy')"
+
+      - name: Console en mode démo (rendu hors écran)
+        run: |
+          sudo apt-get install -y xvfb
+          xvfb-run -a python3 gui/sonar-deck-gui.py --demo --screenshot /tmp/console.png
+          test -s /tmp/console.png

@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+*.log
+*.conf
+!docs/**/*.conf
+.venv/
+venv/
+*.swp
+.DS_Store
+events.fake

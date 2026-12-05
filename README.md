@@ -1,2 +1,372 @@
-# sonardeck
-dashboard linux
+<p align="center">
+  <img src="docs/assets/banner.svg" alt="SONAR DECK // WIREFRAME — retro-wireframe security deck" width="100%">
+</p>
+
+<p align="center">
+  <a href="https://github.com/philogone/sonardeck/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/philogone/sonardeck/actions/workflows/ci.yml/badge.svg"></a>
+  <img alt="Licence MIT" src="https://img.shields.io/badge/licence-MIT-39ff14?style=flat-square&labelColor=050a05">
+  <img alt="Parrot OS / Debian" src="https://img.shields.io/badge/Parrot%20OS-Debian%2013-39ff14?style=flat-square&labelColor=050a05">
+  <img alt="nftables" src="https://img.shields.io/badge/pare--feu-nftables-39ff14?style=flat-square&labelColor=050a05">
+  <img alt="WireGuard" src="https://img.shields.io/badge/VPN-WireGuard-39ff14?style=flat-square&labelColor=050a05">
+  <img alt="GTK3" src="https://img.shields.io/badge/UI-GTK3-ffb000?style=flat-square&labelColor=050a05">
+</p>
+
+<p align="center">
+  <b>Français</b> · <a href="README.en.md">English</a>
+</p>
+
+# SONAR DECK // WIREFRAME
+
+**Un poste de travail Linux transformé en bunker : des portes blindées (kill-switch VPN, modes réseau exclusifs) et des caméras de surveillance (radar de connexions, cadran d'intrusion, widget de bureau), le tout dans une esthétique rétro-filaire façon terminal CRT.**
+
+SONAR DECK est un ensemble de scripts et d'une interface de bureau pour **Parrot OS / Debian** qui :
+
+- pilote vos profils **WireGuard** avec un **kill-switch nftables** (rien ne sort hors du tunnel) ;
+- bascule en un clic entre trois modes **exclusifs** : `DIRECT`, `VPN`, `TOR` (via [anonsurf](https://gitlab.com/parrotsec/anonsurf)) ;
+- affiche un **radar** où chaque connexion est placée selon son niveau de protection et détecte les **fuites** hors tunnel ;
+- surveille les **tentatives d'intrusion** (sondes, scans de ports, échecs d'authentification) avec un **cadran** à aiguille ;
+- s'installe en **widget transparent** en fond de bureau, à la manière de conky ;
+- reste compatible avec un agent **[NetBird](https://netbird.io)** (mesh), un agent **[Wazuh](https://wazuh.com)** et **[Ollama](https://ollama.com)** en local.
+
+> **Statut : bêta.** Testé sur Parrot OS 7.4 (base Debian 13), KDE Plasma 6 / Wayland. Le comportement du mode TOR en présence de NetBird n'est pas encore validé, voir [Limites connues](#limites-connues). Les contributions et retours de test sont les bienvenus.
+
+<p align="center">
+  <img src="docs/assets/console.png" alt="Console SONAR DECK (données de démonstration)" width="860">
+  <br><sub>Console en mode <code>--demo</code> : toutes les données affichées sont synthétiques (adresses réservées à la documentation).</sub>
+</p>
+
+## Sommaire
+
+- [Fonctionnalités](#fonctionnalités)
+- [Architecture](#architecture)
+- [Prérequis](#prérequis)
+- [Installation](#installation)
+- [Utilisation](#utilisation)
+- [Les trois modes réseau](#les-trois-modes-réseau)
+- [Le radar](#le-radar)
+- [Le cadran d'intrusion](#le-cadran-dintrusion)
+- [Le widget de bureau](#le-widget-de-bureau)
+- [Kill-switch et NetBird](#kill-switch-et-netbird)
+- [Configuration](#configuration)
+- [Vérifier son installation](#vérifier-son-installation)
+- [Sécurité et vie privée](#sécurité-et-vie-privée)
+- [Limites connues](#limites-connues)
+- [Feuille de route](#feuille-de-route)
+- [Désinstallation](#désinstallation)
+- [Documentation détaillée](#documentation-détaillée)
+- [Contribuer](#contribuer)
+- [Licence et remerciements](#licence-et-remerciements)
+
+## Fonctionnalités
+
+| Domaine | Ce que ça fait |
+|---|---|
+| **Kill-switch VPN** | Table nftables dédiée `sonar_fw`, politique `drop` en sortie. Seuls passent : le tunnel `wg*`, le LAN, DHCP, et les `Endpoint` WireGuard (IP + port exacts). Le DNS (53/853) est bloqué hors tunnel : pas de fuite DNS. |
+| **`kvpn`** | Assistant en ligne de commande : `list`, `import`, `up`, `down`, `status`, `fw on/off/status`, `check`. Import des `.conf`, normalisation des noms d'interface, extraction automatique des ports d'`Endpoint`. |
+| **Modes exclusifs** | `DIRECT` / `VPN` / `TOR` : activer l'un coupe proprement les autres (aucune règle contradictoire). Élévation via `pkexec` (polkit), arguments validés strictement. |
+| **Radar de connexions** | Rayon = niveau de protection (`LAN` / `SECURE` / `EXPOSED`), angle = type de service. Les connexions qui sortent **hors tunnel** alors que le VPN est actif sont signalées en rouge (fuite). |
+| **Cadran d'intrusion** | Score 0–100 : `CALM` / `PROBED` / `HOSTILE`. Détecte sondes entrantes, scans de ports, échecs d'authentification. Liste des sources et des **ports exposés**. |
+| **Widget de bureau** | Fenêtre transparente, sans bordure, derrière les autres fenêtres, insensible aux clics, lancée à l'ouverture de session. |
+| **Tableau de bord web** | `http://127.0.0.1:8787` (loopback uniquement), même esthétique, sans dépendance. |
+| **IA locale** | [Ollama](https://ollama.com) lié à `127.0.0.1:11434`, modèle dimensionné selon la RAM (`qwen2.5-coder:7b` ou `:3b`). |
+| **Déploiement fiable** | Étapes vérifiées, journal détaillé, sauvegardes, reprise (`r`éessayer / `s`kipper / `a`rrêter), bilan final. |
+| **Compatibilité mesh** | Interface NetBird exclue du décompte des VPN, trafic du mesh préservé par le pare-feu. |
+
+## Architecture
+
+```
+                         ┌────────────────────────────────────────────┐
+   utilisateur           │  sonar-deck-gui.py  (GTK3)                 │
+   (sans privilèges)     │  console · widget bureau · --demo          │
+                         └───────┬──────────────────────┬─────────────┘
+                                 │ pkexec (polkit)      │ lecture seule
+                                 ▼                      ▼
+                         ┌──────────────┐      /run/sonar-deck/events.log
+   root                  │ sonar-mode   │              ▲
+                         │ direct|vpn|  │              │ extrait du journal
+                         │ tor|newid    │      ┌───────┴────────┐
+                         └──┬────────┬──┘      │ sonar-events   │ (service)
+                            │        │         └───────▲────────┘
+                  ┌─────────▼──┐  ┌──▼───────┐         │ journald
+                  │ kvpn       │  │ anonsurf │   ┌─────┴──────────┐
+                  │ wg-quick   │  │ (Tor)    │   │ nftables       │
+                  │ + sonar_fw │  └──────────┘   │ sonar_fw  (kill-switch, drop)
+                  └────────────┘                 │ sonar_watch (sonde passive)
+                                                 └────────────────┘
+```
+
+Deux jeux de composants, installables séparément :
+
+| Dossier | Contenu | Rôle |
+|---|---|---|
+| [`deploy/`](deploy/) | `sonar-deck-deploy.sh` | Déploiement système : `kvpn`, import WireGuard, paquets, Ollama, kill-switch, tableau de bord web. |
+| [`gui/`](gui/) | console GTK, `sonar-mode`, `sonar-events`, `watch.nft`, politique polkit, `install.sh` | Interface de bureau, bascule des modes, capteur d'intrusion. |
+
+Plus de détails dans [`docs/architecture.md`](docs/architecture.md).
+
+## Prérequis
+
+- **Système** : Parrot OS (ou Debian / dérivé) avec `systemd`. Testé uniquement sur Parrot OS 7.4 (base Debian 13) avec nftables 1.1.3, Python 3.13 et wireguard-tools 1.0.20210914 ; les autres environnements sont à valider.
+- **Réseau** : `wireguard-tools`, `nftables`, `iproute2`, `jq`, `curl` (installés par le déploiement).
+- **Interface** : `python3-gi`, `gir1.2-gtk-3.0`, `python3-gi-cairo`, un agent polkit (inclus dans KDE Plasma, GNOME, XFCE…).
+- **Mode TOR** : [anonsurf](https://gitlab.com/parrotsec/anonsurf) (préinstallé sur Parrot OS).
+- **Widget transparent** : un compositeur (KWin, Mutter…). Sous Wayland, le widget passe par XWayland (`GDK_BACKEND=x11`) pour pouvoir se positionner et rester en arrière-plan.
+- **Un profil WireGuard** (`.conf`) fourni par votre VPN, par exemple depuis votre compte Proton VPN (*Téléchargements → Configuration WireGuard → GNU/Linux*).
+
+## Installation
+
+```bash
+git clone https://github.com/philogone/sonardeck.git
+cd sonardeck
+
+# 1. Déposez vos profils WireGuard dans ~/wg-profiles/ (permissions 600)
+mkdir -p ~/wg-profiles && chmod 700 ~/wg-profiles
+cp ~/Téléchargements/*.conf ~/wg-profiles/
+
+# 2. Déploiement système, SANS armer le kill-switch (recommandé pour un premier essai)
+SONAR_ARM_FW=no sudo -E ./deploy/sonar-deck-deploy.sh
+
+# 3. Interface de bureau + capteur d'intrusion + widget au démarrage
+sudo ./gui/install.sh
+```
+
+Le script de déploiement ne coupe **jamais** votre accès réseau avant d'avoir téléchargé les paquets et le modèle : le kill-switch n'est écrit et armé qu'à l'étape 5.
+
+**Armer le kill-switch après avoir monté le VPN** (aucune coupure) :
+
+```bash
+sudo kvpn up <profil>     # ex. us-free-137
+sudo kvpn fw on
+sudo kvpn check           # contrôle automatique (services, pare-feu, IP, DNS, IPv6)
+```
+
+Pour ne pas lancer le widget à l'ouverture de session : `sudo NO_AUTOSTART=1 ./gui/install.sh`.
+
+### Étapes du déploiement
+
+| # | Étape | Détail |
+|---|---|---|
+| 1 | `KVPN` | Installe `/usr/local/bin/kvpn` |
+| 2 | `WG` | Importe `~/wg-profiles/*.conf` vers `/etc/wireguard/` (root, `600`) |
+| 3 | `PKGS` | Paquets système et réseau (+ `openresolv` si `resolvconf` manque) |
+| 4 | `OLLAMA` | Ollama lié à `127.0.0.1`, modèle selon la RAM |
+| 5 | `FW` | Écrit et (optionnellement) arme le kill-switch |
+| 6 | `DECK` | Tableau de bord web sur `127.0.0.1:8787` |
+
+Chaque étape est **vérifiée** ; en cas d'échec : `r` (réessayer), `s` (passer), `a` (arrêter). Journal : `~/.local/state/sonar-deck/deploy.log`. Sauvegardes : `/var/backups/sonar-deck/`.
+
+## Utilisation
+
+### Ligne de commande : `kvpn`
+
+```text
+kvpn list                    profils disponibles
+kvpn import [dossier]        importe des .conf (défaut : ~/wg-profiles)
+sudo kvpn up <profil>        coupe le VPN actif, monte <profil>
+sudo kvpn down               coupe les VPN WireGuard (hors mesh NetBird)
+kvpn status                  WG_UP <iface> | WG_DOWN  (+ MESH_UP wt0)
+sudo kvpn fw on|off|status|render
+sudo kvpn check              contrôles post-déploiement
+```
+
+### Console de bureau
+
+Lancez **SONAR DECK** depuis le menu des applications, ou :
+
+```bash
+python3 ~/.local/bin/sonar-deck-gui.py
+```
+
+| Option | Effet |
+|---|---|
+| *(aucune)* | Console complète et interactive |
+| `--widget` | Widget transparent de bureau |
+| `--demo` | Données synthétiques, aucune requête réseau (démonstration, captures) |
+| `--screenshot FICHIER.png` | Écrit un rendu de la fenêtre puis quitte (documentation) |
+| `--selftest` | Imprime la télémétrie collectée en JSON |
+
+Raccourcis : `Ctrl+P` phosphore vert/ambre, `Ctrl+N` nouvelle identité Tor, `Ctrl+Q` quitter.
+
+### Tableau de bord web
+
+`http://127.0.0.1:8787`, service `sonar-deck.service`, utilisateur non privilégié. Désactiver la requête d'IP externe : `SONAR_NO_EXTIP=1`.
+
+## Les trois modes réseau
+
+| Mode | Ce qui se passe | Kill-switch |
+|---|---|---|
+| **DIRECT** | Coupe VPN et Tor. **Aucune protection.** Confirmation demandée. | désarmé |
+| **VPN** | Coupe Tor, monte le profil WireGuard choisi, puis arme le kill-switch. | **armé** |
+| **TOR** | Coupe le VPN, met le kill-switch en pause, lance `anonsurf start`. | en pause |
+
+Un mode `LOCKDOWN` est affiché quand le kill-switch est armé sans VPN actif : le trafic est coupé (hors LAN) par conception.
+
+## Le radar
+
+```
+ angle  = type de service   WEB · DNS · MAIL · SSH · VPN · SYS · OTHER
+ rayon  = niveau de protection
+          anneau interne   LAN       réseau local, loopback
+          anneau du milieu SECURE    tunnel WireGuard, mesh NetBird, Tor
+          anneau externe   EXPOSED   sortie directe par l'interface physique
+```
+
+- La classe d'une connexion vient de l'**interface propriétaire de son adresse locale** (un socket lié à l'IP du tunnel sort par le tunnel).
+- En mode VPN, une connexion `EXPOSED` apparaît en **losange rouge pulsant** : c'est une **fuite**, signalée aussi dans le journal d'actions. Le trafic « sous-couche » de NetBird est signalé en orange mais pas compté comme fuite.
+- Un anneau d'impact marque chaque **nouvelle connexion** ; un flash rouge sur le bord marque un paquet **bloqué** ou une **sonde entrante** (secteur selon le port).
+- Survolez un point : processus, destination, interface, classe.
+
+## Le cadran d'intrusion
+
+<p align="center"><img src="docs/assets/dial.png" alt="Cadran CALM / PROBED / HOSTILE" width="380"></p>
+
+Le capteur repose sur deux briques, toutes deux **passives** :
+
+- `sonar_watch` : table nftables en `policy accept` qui journalise (débit limité) les **nouvelles connexions entrantes** destinées à la machine, même quand le kill-switch n'est pas armé ;
+- `sonar-events` : service root qui extrait du journal *uniquement* les événements utiles vers `/run/sonar-deck/events.log`. Votre compte n'a donc **pas besoin** d'accéder au journal complet.
+
+**Score** (fenêtre glissante de 5 minutes) :
+
+```
+score = min(100,  2,5 × Σ poids(sondes)  +  35 si scan  +  min(30, 10 × échecs d'authentification))
+poids : TCP port fermé 3,0 · TCP service à l'écoute 1,5 · UDP port fermé 2,0 · UDP à l'écoute 0,3 · ICMP 1,0
+scan  : une même source touche ≥ 6 ports distincts en 60 s
+niveau: CALM < 15 ≤ PROBED < 45 ≤ HOSTILE
+```
+
+Le panneau liste aussi les **ports exposés** (sockets en écoute hors loopback). Voir [`docs/threat-monitor.md`](docs/threat-monitor.md).
+
+> Ce n'est pas un IDS. C'est un indicateur de situation, complémentaire d'un outil comme Wazuh.
+
+## Le widget de bureau
+
+`sonar-deck-gui.py --widget` affiche radar, cadran, jauges, routage et services dans une fenêtre :
+
+- transparente (fonds à ~55 % d'opacité, texte avec halo pour rester lisible sur un fond d'écran) ;
+- sans bordure, hors barre des tâches, **derrière toutes les fenêtres**, visible sur tous les bureaux ;
+- **insensible aux clics** : le bureau reste utilisable en dessous ;
+- placée en haut à droite de l'écran principal.
+
+Arrêt : `pkill -f 'sonar-deck-gui.py --widget'`. Démarrage automatique : `~/.config/autostart/sonar-deck-widget.desktop`.
+
+## Kill-switch et NetBird
+
+Le pare-feu vit dans **sa propre table** (`inet sonar_fw`) : il ne fait **jamais** de `flush ruleset`, donc ne casse ni les règles de NetBird, ni celles de Docker, ni celles de `wg-quick`.
+
+Si NetBird est détecté (`netbird`, `/etc/netbird`, ou l'interface `wt0`), le pare-feu autorise :
+
+- l'interface du mesh (`wt0`) en entrée et sortie ;
+- le port d'écoute WireGuard de NetBird (lu via `wg show`) et le port STUN `3478/udp` ;
+- les adresses IP de votre serveur de management, lues dans `/etc/netbird/config.json`, ou listées dans `/etc/sonar-deck/netbird-hosts` (un hôte par ligne).
+
+Détails, schéma des règles et limites dans [`docs/kill-switch.md`](docs/kill-switch.md).
+
+## Configuration
+
+**Variables d'environnement du déploiement**
+
+| Variable | Valeurs | Effet |
+|---|---|---|
+| `SONAR_USER` | compte | Utilisateur cible si `sudo` ne le fournit pas |
+| `SONAR_ARM_FW` | `yes` · `no` · `ask` · `auto` | Armer le kill-switch à l'étape 5 (défaut : armé si des profils existent) |
+| `SONAR_NETBIRD` | `auto` · `on` · `off` | Gestion de NetBird |
+| `NB_IFACE` | `wt0` | Nom de l'interface NetBird |
+| `SONAR_NO_EXTIP` | `1` | Aucune requête d'IP externe (console et tableau de bord web) |
+
+**Fichiers**
+
+| Fichier | Rôle |
+|---|---|
+| `/etc/sonar-deck/kvpn.conf` | `NB_IFACE`, `SONAR_NETBIRD`, `SONAR_LAN_IN` |
+| `/etc/sonar-deck/firewall.nft` | Règles générées par `kvpn fw render` (ne pas éditer) |
+| `/etc/sonar-deck/netbird-hosts` | Hôtes NetBird à autoriser hors VPN |
+| `/etc/sonar-deck/watch.nft` | Sonde d'intrusion passive |
+| `/etc/sonar-deck/profiles.list` | Noms des profils (pour la console) |
+| `/run/sonar-deck/events.log` | Événements de sécurité (créé par `sonar-events`) |
+
+Par défaut, le trafic **entrant** depuis le LAN est refusé ; `SONAR_LAN_IN="yes"` dans `kvpn.conf` le rétablit.
+
+## Vérifier son installation
+
+```bash
+sudo kvpn check
+```
+
+Contrôles manuels :
+
+| Élément | Commande | Attendu |
+|---|---|---|
+| Pare-feu | `sudo kvpn fw status` · `sudo nft list table inet sonar_fw` | `ARMED`, `policy drop` |
+| Sans VPN | `curl -m5 https://api.ipify.org` | échoue (kill-switch armé) |
+| IP | `sudo kvpn up <profil>` puis `curl https://api.ipify.org` | IP du VPN, pas celle du FAI |
+| DNS | `dig +short TXT o-o.myaddr.l.google.com` | résolveur du VPN |
+| IPv6 | `curl -6 -m6 https://api64.ipify.org` | échec, ou adresse du VPN |
+| Ollama | `ss -ltn 'sport = :11434'` | uniquement `127.0.0.1:11434` |
+| Capteurs | `systemctl is-active sonar-watch sonar-events` | `active` |
+| Sonde | `nmap -p 1-100 <votre IP>` depuis un autre appareil du LAN | l'aiguille monte |
+| Urgence | `sudo kvpn fw off` | tout est rétabli |
+
+## Sécurité et vie privée
+
+- **Rien n'écoute hors loopback** côté SONAR DECK : tableau de bord web et Ollama sont liés à `127.0.0.1` ; le tableau de bord vérifie l'en-tête `Host` (anti DNS-rebinding) et envoie une CSP stricte.
+- **Aucune télémétrie.** La seule requête externe est la détection de l'IP de sortie (`check.torproject.org` pour la console, `api.ipify.org` pour le tableau de bord web). Désactivable avec `SONAR_NO_EXTIP=1`.
+- **Élévation de privilèges minimale** : la console tourne sans privilèges ; seules les bascules passent par `pkexec` vers `sonar-mode`, qui valide strictement ses arguments (mode, nom de profil).
+- **`/run/sonar-deck/events.log` est lisible par tous les utilisateurs locaux.** Il contient des extraits du journal : adresses des sondes et des lignes d'échec d'authentification (noms d'utilisateur compris). Sur une machine multi-utilisateurs, restreignez ses droits dans l'unité `sonar-events.service`.
+- **Les profils WireGuard contiennent des clés privées.** Ils sont copiés en `root:root 600`. Un profil contenant `PostUp`/`PreUp` exécute ces commandes **en root** via `wg-quick` : le script vous avertit.
+- Le déploiement télécharge l'installateur d'Ollama depuis `ollama.com` et l'exécute en root (comportement standard d'Ollama). Lisez-le au préalable si vous le souhaitez.
+
+Signalement de vulnérabilité : voir [`SECURITY.md`](SECURITY.md).
+
+## Limites connues
+
+- **Mode TOR + NetBird / Wazuh** : le comportement d'anonsurf vis-à-vis de l'interface `wt0` et du LAN n'est pas validé. Le mesh peut tomber le temps du mode TOR. Le bouton `DIRECT` rétablit l'état normal.
+- **`Endpoint` en nom d'hôte** : kill-switch armé et VPN coupé, le DNS est bloqué ; l'hôte doit être résolu *avant* l'armement (les profils Proton utilisent des IP).
+- **Capteur d'intrusion** : il ne voit que les connexions *entrantes vers la machine* (pas le trafic transitant, ni les attaques internes à l'hôte). Il est limité en débit et peut être bruyant sur un réseau hostile.
+- **Détection de fuite** : en mode TOR, la classification « hors tunnel » n'est pas possible (la redirection est transparente) ; toutes les connexions y sont classées `TOR`.
+- **Widget** : testé sur KDE Plasma (KWin, XWayland). GNOME/Mutter ne respecte pas toujours « en arrière-plan » ; non testé.
+- **`ss -p`** : un utilisateur non privilégié ne voit que les noms de ses propres processus.
+- IPv6 : géré (ICMPv6/NDP, endpoints IPv6) mais moins testé qu'IPv4.
+
+## Feuille de route
+
+- **Module de réponse à incident** (à l'étude) : blocage **temporaire** d'une source depuis le cadran (avec garde-fous : passerelle, DNS, serveur Wazuh et hôtes NetBird jamais bloqués), capture des paquets de l'incident, honeypot **à faible interaction** et tarpit, identification **passive** de la source (whois, ASN, DNS inverse) et **rapport d'incident** exploitable (chronologie, indicateurs de compromission, correspondance MITRE ATT&CK).
+  *Hors périmètre, par principe :* toute action offensive envers un tiers (« hack back ») — illégale dans la plupart des juridictions, et qui frappe souvent des machines innocentes (adresses usurpées, hôtes compromis).
+- Validation du mode TOR avec un mesh NetBird.
+- Autres environnements de bureau pour le widget.
+
+## Désinstallation
+
+```bash
+sudo ./uninstall.sh            # retire services, règles, binaires et fichiers utilisateur
+sudo ./uninstall.sh --purge    # retire aussi journaux et état (~/.local/state/sonar-deck)
+```
+
+Ne sont **pas** touchés : les profils WireGuard (`/etc/wireguard`), Ollama et ses modèles, les paquets installés, anonsurf et NetBird.
+
+## Documentation détaillée
+
+| Document | Contenu |
+|---|---|
+| [`docs/architecture.md`](docs/architecture.md) | Composants, flux de données, services systemd, fichiers |
+| [`docs/kill-switch.md`](docs/kill-switch.md) | Règles nftables ligne par ligne, NetBird, DNS, IPv6, cas limites |
+| [`docs/threat-monitor.md`](docs/threat-monitor.md) | Capteurs, modèle de score, réglages, faux positifs |
+| [`docs/troubleshooting.md`](docs/troubleshooting.md) | Pannes courantes et remèdes |
+| [`CHANGELOG.md`](CHANGELOG.md) | Historique des versions |
+
+## Contribuer
+
+Les issues et pull requests sont les bienvenues, en particulier :
+
+- des **retours de test** (autres distributions, GNOME/XFCE, Wayland natif) ;
+- la validation du **mode TOR avec NetBird** ;
+- de nouveaux **capteurs** (ex. alertes Wazuh locales) ou thèmes.
+
+Voir [`CONTRIBUTING.md`](CONTRIBUTING.md).
+
+## Licence et remerciements
+
+Distribué sous licence **MIT** (voir [`LICENSE`](LICENSE)).
+
+Ce projet s'appuie sur des logiciels tiers, dont il n'est **pas affilié** : [WireGuard](https://www.wireguard.com), [nftables](https://netfilter.org/projects/nftables/), [anonsurf](https://gitlab.com/parrotsec/anonsurf) et [Parrot OS](https://parrotsec.org), [Tor](https://www.torproject.org), [NetBird](https://netbird.io), [Wazuh](https://wazuh.com), [Ollama](https://ollama.com). Les noms de marques appartiennent à leurs propriétaires. Les profils WireGuard peuvent provenir de n'importe quel fournisseur (par exemple Proton VPN).
+
+> **Avertissement.** SONAR DECK est un outil de durcissement et de supervision fourni **sans garantie**. Un kill-switch logiciel peut présenter des failles ; vérifiez vous-même l'absence de fuites (`sudo kvpn check`) avant de vous y fier pour un usage sensible.

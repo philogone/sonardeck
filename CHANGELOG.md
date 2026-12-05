@@ -1,0 +1,36 @@
+# Changelog
+
+Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Le projet est en bêta : les versions `0.x` peuvent contenir des changements incompatibles.
+
+## [0.1.0] — 2026-12-05
+
+Première publication.
+
+### Ajouté
+
+**Déploiement système (`deploy/`)**
+- Script de déploiement en six étapes vérifiées (`kvpn`, import WireGuard, paquets, Ollama, kill-switch, tableau de bord web), avec journal, sauvegardes, reprise `r`/`s`/`a` et bilan final.
+- `kvpn` : `list`, `import`, `up`, `down`, `status`, `fw on|off|status|render`, `check`.
+- Kill-switch nftables dans une table dédiée `inet sonar_fw` (jamais de `flush ruleset`), politique `drop`, blocage du DNS hors tunnel, autorisation exacte des `Endpoint` WireGuard (IP + port), DHCP et IPv6 (NDP) gérés, service `sonar-fw.service`.
+- Compatibilité **NetBird** auto-hébergé : interface `wt0` exclue des VPN, règles du mesh, hôtes de management détectés ou fournis via `/etc/sonar-deck/netbird-hosts`.
+- Ollama lié à `127.0.0.1:11434` (`KEEP_ALIVE=5m`, `MAX_LOADED_MODELS=1`), modèle selon la RAM.
+- Tableau de bord web `127.0.0.1:8787` : esthétique rétro-filaire, radar animé, barres, sockets, logs ; vérification de l'en-tête `Host`, CSP stricte.
+- `openresolv` installé si `resolvconf` manque (requis par `wg-quick` pour `DNS=`).
+
+**Interface de bureau (`gui/`)**
+- Console GTK3 : radar, jauges, sparkline réseau, services (Wazuh, Ollama, NetBird, Tor, kill-switch), sockets, journal d'actions.
+- Modes **exclusifs** `DIRECT` / `VPN` / `TOR` (anonsurf) via `pkexec` + `sonar-mode`, nouvelle identité Tor.
+- Radar à signification : rayon = niveau de protection (`LAN` / `SECURE` / `EXPOSED`), angle = type de service, **détection de fuite** hors tunnel, anneau d'impact sur les nouvelles connexions, infobulle.
+- **Cadran d'intrusion** (`CALM` / `PROBED` / `HOSTILE`) : sondes entrantes, détection de scan de ports, échecs d'authentification, tableau des sources, ports exposés.
+- Capteurs `sonar-watch` (table nftables passive) et `sonar-events` (extraction d'événements, sans donner accès au journal complet).
+- **Widget de bureau** transparent (`--widget`) : sans bordure, derrière les fenêtres, insensible aux clics, lancé à l'ouverture de session.
+- Options `--demo` (données synthétiques), `--selftest`, `--screenshot`.
+- `install.sh` et `uninstall.sh`.
+
+**Projet**
+- Documentation (README FR/EN, architecture, kill-switch, moniteur de menaces, dépannage), licence MIT, CI (`bash -n`, `shellcheck`, compilation Python, validation nftables, rendu hors écran).
+
+### Connu / non validé
+
+- Mode TOR en présence de NetBird / Wazuh (voir README, *Limites connues*).
+- Widget testé uniquement sur KDE Plasma (KWin, XWayland).
