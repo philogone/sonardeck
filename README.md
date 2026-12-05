@@ -154,6 +154,21 @@ sudo sonar-modules disable lynis
 | `ufw` · `arpwatch` · `apparmor` · `auditd` · `suricata` | détection | passif | État affiché dans la console |
 | `rkhunter` · `chkrootkit` · `clamav` · `aide` | intégrité | passif | État / dernier contrôle |
 
+### Liste du sonar (clic sur le radar)
+
+Cliquez sur le **radar** (ou sur « LISTE DES CONNEXIONS ») : une fenêtre affiche toutes les connexions, **triées et colorées par zone du cadran**, et mise à jour en direct. La couleur s'accompagne toujours d'un libellé.
+
+| Zone | Couleur | Signification |
+|---|---|---|
+| **FUITE** | rouge | hors tunnel alors que le VPN est actif |
+| **EXPOSED** | ambre | directement vers Internet (dont la sous-couche NetBird) |
+| **SECURE** | vert | via tunnel VPN, mesh NetBird ou Tor |
+| **LAN** | cyan | réseau local et boucle locale |
+
+<p align="center"><img src="docs/assets/radar-list.png" alt="Liste du sonar par zone" width="760"></p>
+
+La fenêtre de la console s'adapte à la taille de l'écran (4 colonnes, défilement si besoin) ; `Échap` ferme la liste.
+
 ### Gérer les modules et l'IA locale depuis la console
 
 - Le panneau **MODULES** liste chaque module avec son état (`●` activé, `○` disponible, `·` outil manquant) et un bouton **ACTIVER / DÉSACTIVER / INSTALLER** (confirmation affichant ce que le module touche, puis authentification polkit). Les modules activés remontent leur état en une ligne.

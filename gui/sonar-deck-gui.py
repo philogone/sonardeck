@@ -563,6 +563,12 @@ SECTORS_DEMO = ["WEB", "DNS", "SSH", "SYS", "OTHER"]
 
 
 # ------------------------------------------------------------------ widgets --
+ZONE_OF = {"LOCAL": "LAN", "LAN": "LAN", "TUNNEL": "SECURE", "MESH": "SECURE", "TOR": "SECURE", "DIRECT": "EXPOSED"}
+# zone du cadran -> (libellé, couleur, rang de tri). La couleur n'est jamais le seul indicateur : le libellé est affiché.
+ZONES = {"LEAK": ("FUITE", "#ff453a", 0), "EXPOSED": ("EXPOSED", "#ffb000", 1),
+         "SECURE": ("SECURE", "#39ff14", 2), "LAN": ("LAN", "#4dd0e1", 3)}
+
+
 def build_widgets():
     import gi
     gi.require_version("Gtk", "3.0")
@@ -863,6 +869,9 @@ window { background-color: @bg; }
 .big { font-size: 15px; font-weight: bold; }
 button { background-image: none; background-color: transparent; border: 1px solid @fg; border-radius: 0; box-shadow: none; text-shadow: none; padding: 5px 12px; }
 button:hover { background-color: @fg; }
+treeview, treeview.view { background-color: @bg; color: @fg; }
+treeview.view:selected { background-color: @panel; }
+treeview header button { background-image: none; background-color: @panel; border: 1px solid @dim; border-radius: 0; padding: 3px 6px; }
 entry { background-image: none; background-color: transparent; border: 1px solid @fg; border-radius: 0; box-shadow: none; caret-color: @fg; padding: 4px 6px; }
 button:hover label { color: @bg; }
 button.active { background-color: @fg; }
@@ -909,7 +918,12 @@ def main():
         def __init__(self, widget=False):
             super().__init__(title="SONAR DECK // WIREFRAME")
             self.is_widget = widget
-            self.set_default_size(800 if widget else 1200, 780)
+            if widget:
+                self.set_default_size(800, 780)
+            else:
+                mon = Gdk.Display.get_default().get_primary_monitor() or Gdk.Display.get_default().get_monitor(0)
+                wa = mon.get_workarea()
+                self.set_default_size(min(1760, wa.width - 40), min(1060, wa.height - 90))
             self.palette = "P1"
             self.busy = False
             self.mode_ok = {"direct": True, "vpn": True, "tor": True}
@@ -1020,7 +1034,13 @@ def main():
         def build(self):
             root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
             root.set_border_width(10)
-            self.add(root)
+            if self.is_widget:
+                self.add(root)
+            else:                                   # la fenêtre ne dépasse jamais l'écran : défilement si besoin
+                scroller = Gtk.ScrolledWindow()
+                scroller.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
+                scroller.add(root)
+                self.add(scroller)
 
             top = self.panel("")
             top.remove(top.get_children()[0])
@@ -1044,12 +1064,26 @@ def main():
             left.set_size_request(320, -1)
             cols.pack_start(left, False, False, 0)
             cols.pack_start(mid, True, True, 0)
+            if self.is_widget:
+                col3 = mid                          # le widget garde sa mise en page compacte
+            else:
+                col3 = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+                mid.set_size_request(400, -1)
+                col3.set_size_request(380, -1)
+                right.set_size_request(330, -1)
+                cols.pack_start(col3, True, True, 0)
             cols.pack_start(right, True, True, 0)
 
             # -- gauche : radar + métriques
             p = self.panel("SONAR & PERIMETER SWEEP")
             self.radar = Radar()
+            self.radar.add_events(Gdk.EventMask.BUTTON_PRESS_MASK)
+            self.radar.connect("button-press-event", lambda *_: self.show_radar_list())
+            self.radar.set_tooltip_text("Clic : liste détaillée des connexions, par zone")
             p.pack_start(self.radar, False, False, 0)
+            list_btn = Gtk.Button(label="LISTE DES CONNEXIONS  (clic sur le sonar)")
+            list_btn.connect("clicked", lambda *_: self.show_radar_list())
+            p.pack_start(list_btn, False, False, 2)
             self.radar_lbl = Gtk.Label(label="--", xalign=0)
             p.pack_start(self.radar_lbl, False, False, 0)
             self.leaks_seen = set()
@@ -1130,14 +1164,14 @@ def main():
             self.svc_empty = Gtk.Label(label="aucun service surveillé détecté", xalign=0)
             self.svc_empty.get_style_context().add_class("dim")
             p.pack_start(self.svc_empty, False, False, 0)
-            mid.pack_start(p, True, True, 0)
+            col3.pack_start(p, False, False, 0)
 
             p = self.panel("MODULES  (sonar-modules)")
             self.mod_panel, self.mod_rows, self.mod_cur = p, [], None
             self.mod_empty = Gtk.Label(label="bibliothèque de modules non installée (gui/install.sh)", xalign=0)
             self.mod_empty.get_style_context().add_class("dim")
             p.pack_start(self.mod_empty, False, False, 0)
-            mid.pack_start(p, False, False, 0)
+            col3.pack_start(p, False, False, 0)
 
             # -- droite : sockets + action log
             p = self.panel("ACTIVE SOCKETS (ss -tupn)")
@@ -1177,7 +1211,7 @@ def main():
             row.pack_start(self.ai_send_btn, False, False, 0)
             self.ai_box.pack_start(row, False, False, 0)
             p.pack_start(self.ai_box, True, True, 0)
-            right.pack_start(p, False, False, 0)
+            col3.pack_start(p, True, True, 0)
 
             p = self.panel("ACTION LOG")
             sw, self.act_buf, self.act_view = self.text_area(120)
@@ -1260,6 +1294,64 @@ def main():
                 self.svc_rows.append(self._last_row)
                 self._last_row.show_all()
             self.svc_empty.set_visible(not lst)
+
+        # ---- liste du sonar (popup)
+        def zone_key(self, b):
+            return "LEAK" if b["leak"] else ZONE_OF.get(b["cls"], "EXPOSED")
+
+        def show_radar_list(self):
+            if getattr(self, "radar_win", None):
+                self.radar_win.present()
+                return
+            w = Gtk.Window(title="SONAR // LISTE DES CONNEXIONS", transient_for=self)
+            w.set_default_size(1000, 560)
+            box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+            box.set_border_width(10)
+            self.radar_legend = Gtk.Label(xalign=0)
+            self.radar_legend.set_use_markup(True)
+            self.radar_legend.set_line_wrap(True)
+            box.pack_start(self.radar_legend, False, False, 0)
+            note = Gtk.Label(label="Zones = anneaux du radar. SECURE : via tunnel VPN / mesh / Tor · LAN : réseau local · "
+                                   "EXPOSED : directement vers Internet · FUITE : hors tunnel alors que le VPN est actif.", xalign=0)
+            note.set_line_wrap(True)
+            note.get_style_context().add_class("dim")
+            box.pack_start(note, False, False, 0)
+            self.radar_store = Gtk.ListStore(str, str, str, str, str, str, str)   # zone, process, peer, iface, service, note, couleur
+            tv = Gtk.TreeView(model=self.radar_store)
+            tv.set_headers_visible(True)
+            tv.get_selection().set_mode(Gtk.SelectionMode.NONE)
+            for i, title in enumerate(("ZONE", "PROCESSUS", "DESTINATION", "INTERFACE", "SERVICE", "NOTE")):
+                r = Gtk.CellRendererText()
+                col = Gtk.TreeViewColumn(title, r, text=i, foreground=6)
+                col.set_resizable(True)
+                col.set_sort_column_id(i)
+                tv.append_column(col)
+            sw = Gtk.ScrolledWindow()
+            sw.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
+            sw.add(tv)
+            box.pack_start(sw, True, True, 0)
+            w.add(box)
+            w.connect("key-press-event", lambda _w, e: w.destroy() if e.keyval == Gdk.KEY_Escape else False)
+            w.connect("destroy", lambda *_: setattr(self, "radar_win", None))
+            self.radar_win = w
+            self.refresh_radar_list(self.last_d["blips"] if self.last_d else [])
+            w.show_all()
+
+        def refresh_radar_list(self, blips):
+            if not getattr(self, "radar_win", None):
+                return
+            rows = sorted(blips, key=lambda b: (ZONES[self.zone_key(b)][2], b["proc"], b["peer"]))
+            self.radar_store.clear()
+            count = {k: 0 for k in ZONES}
+            for b in rows:
+                z = self.zone_key(b)
+                count[z] += 1
+                note = ("HORS TUNNEL : FUITE" if b["leak"] else "sous-couche NetBird" if b["underlay"] else
+                        {"LOCAL": "boucle locale", "MESH": "mesh NetBird", "TUNNEL": "tunnel VPN", "TOR": "via Tor"}.get(b["cls"], ""))
+                self.radar_store.append([ZONES[z][0], b["proc"] or "?", b["peer"], b["iface"], b["sector"], note, ZONES[z][1]])
+            self.radar_legend.set_markup("   ".join('<span foreground="%s"><b>■ %s %d</b></span>' % (ZONES[k][1], ZONES[k][0], count[k])
+                                                    for k in ("LEAK", "EXPOSED", "SECURE", "LAN")) +
+                                         "      <span foreground='#888888'>%d connexion(s)</span>" % len(rows))
 
         # ---- IA locale (Ollama sur 127.0.0.1)
         def ai_append(self, text):
@@ -1553,6 +1645,7 @@ def main():
             self.exposed_lbl.set_text("PORTS EXPOSÉS : " + (" ".join(ex[:10]) or "aucun") + (" +%d" % (len(ex) - 10) if len(ex) > 10 else ""))
             self.set_cls(self.exposed_lbl, "warn" if any(x.startswith("tcp/") for x in ex) else "ok")
             self.radar.set_blips(d["blips"])
+            self.refresh_radar_list(d["blips"])
             for sec in d["drops"]:
                 self.radar.flash(sec)
             n = {"sec": 0, "lan": 0, "exp": 0, "leak": 0}
@@ -1587,6 +1680,23 @@ def main():
             Gtk.main_quit()
             return False
         GLib.timeout_add(7000, shot)
+        if "--screenshot-list" in sys.argv:
+            lout = sys.argv[sys.argv.index("--screenshot-list") + 1]
+
+            def shot_list():
+                win.show_radar_list()
+                rw = win.radar_win
+                rw.resize(1000, 480)
+
+                def grab():
+                    w2, h2 = rw.get_allocated_width(), rw.get_allocated_height()
+                    s2 = cairo.ImageSurface(cairo.FORMAT_ARGB32, w2, h2)
+                    rw.draw(cairo.Context(s2))
+                    s2.write_to_png(lout)
+                    return False
+                GLib.timeout_add(800, grab)
+                return False
+            GLib.timeout_add(6000, shot_list)
     if widget:
         for part in (win.mode_panel, win.right_col, win.log_panel):
             part.hide()
