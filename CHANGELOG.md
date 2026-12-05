@@ -2,6 +2,14 @@
 
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Le projet est en bêta : les versions `0.x` peuvent contenir des changements incompatibles.
 
+## [Non publié]
+
+### Modifié
+- **Aucun outil tiers n'est plus requis.** `gui/install.sh` ne s'arrête qu'à GTK ; kvpn, anonsurf, nftables et polkit sont détectés (bilan à l'installation).
+- `sonar-mode` : chaque mode n'exige que ses propres composants (DIRECT fonctionne sans kvpn ni anonsurf).
+- Console : boutons `VPN` / `TOR` grisés avec infobulle explicative si le module manque ; mode « surveillance seule » ; panneau *Services* dynamique (uniquement ce qui est installé) + `~/.config/sonar-deck/services.conf` pour ajouter les siens ; Ollama absent = `N/A` ; IP de sortie avec service de repli.
+- Déploiement : `SONAR_VPN`, `SONAR_OLLAMA` (proposé, jamais imposé), `SONAR_WEB` ; étapes ignorées marquées `SKIP` ; `kvpn check` ne contrôle que les services installés ; gabarit de profil sans fournisseur.
+
 ## [0.1.0] — 2026-12-05
 
 Première publication.

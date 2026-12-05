@@ -50,6 +50,7 @@ Le script `kvpn` et le tableau de bord web sont **embarqués** dans `deploy/sona
 
 - **Bash** : `shellcheck` sans avertissement ; variables entre guillemets ; pas de `flush ruleset` ; toute règle nftables passe par `nft -c` avant d'être appliquée.
 - **Python** : bibliothèque standard + GTK3/cairo uniquement (pas de dépendance pip) ; aucun appel externe hors la détection d'IP de sortie, qui doit rester désactivable.
+- **Aucun outil tiers n'est requis** : tout composant externe (VPN, Wazuh, NetBird, Ollama, anonsurf, nftables, polkit…) doit être **détecté** et son absence dégrader *uniquement* la fonction concernée, avec un message clair (infobulle, ligne `N/A`), jamais une erreur bloquante. Aucun fournisseur ni outil n'est codé en dur : le projet sert des besoins différents du vôtre.
 - **Sécurité d'abord** : tout composant privilégié valide ses entrées ; l'interface reste sans privilèges ; ne journalisez jamais de secrets.
 - **Données de test** : utilisez des adresses de documentation (`192.0.2.0/24`, `198.51.100.0/24`, `203.0.113.0/24`, `2001:db8::/32`), **jamais** de vraies adresses, clés ou captures contenant des données personnelles. Vérifiez vos captures d'écran avant de les publier (préférez `--demo`).
 - **Langue** : documentation en français (avec un résumé anglais dans `README.en.md`) ; commentaires de code en français ou en anglais.

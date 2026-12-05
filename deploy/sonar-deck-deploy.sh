@@ -3,6 +3,9 @@
 #  SONAR DECK // WIREFRAME : déploiement (Parrot OS)
 #  Usage : sudo ./sonar-deck-deploy.sh
 #  Variables optionnelles :
+#    SONAR_VPN=yes|no          module VPN + kill-switch (étapes 1, 2, 5) — défaut : yes
+#    SONAR_OLLAMA=yes|no|ask   IA locale Ollama (étape 4) — défaut : ask (non si non interactif)
+#    SONAR_WEB=yes|no          tableau de bord web 127.0.0.1:8787 (étape 6) — défaut : yes
 #    SONAR_ARM_FW=yes|no|ask   armer le kill-switch à l'étape 5 (défaut : auto)
 #    SONAR_NETBIRD=auto|on|off préserver l'agent NetBird (défaut : auto)
 #    NB_IFACE=wt0              interface NetBird
@@ -117,6 +120,24 @@ ask_yn() {  # ask_yn "question" -> 0 si oui ; non (défaut) si EOF / pas de tty
     printf '%b%s [o/N] : %b' "$C_WARN" "$1" "$C_RESET"
     read -r ans || return 1
     case "${ans,,}" in o|oui|y|yes) return 0 ;; *) return 1 ;; esac
+}
+
+skip_step() {   # skip_step <id> <titre> <raison>
+    CURRENT_STEP=$((CURRENT_STEP + 1))
+    STEP_ORDER+=("$1:$2")
+    progress_bar "$CURRENT_STEP" "$TOTAL_STEPS" "$2 (ignoré)"
+    STEP_STATUS["$1"]="SKIP"
+    log_msg WARN "Étape [$1] ignorée : $3"
+}
+
+want_ollama() {
+    case "${SONAR_OLLAMA:-ask}" in
+        yes|y|oui|1) return 0 ;;
+        no|n|non|0)  return 1 ;;
+    esac
+    command -v ollama >/dev/null 2>&1 && return 0     # déjà présent : on le configure (127.0.0.1 uniquement)
+    [ -t 0 ] || return 1
+    ask_yn "Installer Ollama (IA locale ; télécharge un modèle de 2 à 5 Go) ?"
 }
 
 fw_unit_active() { systemctl is-active --quiet sonar-fw.service 2>/dev/null; }
@@ -527,15 +548,22 @@ cmd_check() {
     fail() { echo "  [FAIL] $*"; ko=$((ko + 1)); }
     note() { echo "  [ .. ] $*"; }
 
-    echo "== Services"
-    systemctl is-active --quiet sonar-deck.service && pass "sonar-deck actif" || fail "sonar-deck inactif"
-    systemctl is-active --quiet ollama.service && pass "ollama actif" || fail "ollama inactif"
-    local bind
-    bind="$(ss -H -ltn 'sport = :11434' 2>/dev/null | awk '{print $4}' | sort -u | paste -sd' ' -)"
-    if [ "$bind" = "127.0.0.1:11434" ]; then pass "Ollama lié à $bind uniquement"; else fail "Ollama exposé : ${bind:-aucun écouteur}"; fi
-    local dash
-    dash="$(ss -H -ltn 'sport = :8787' 2>/dev/null | awk '{print $4}' | sort -u | paste -sd' ' -)"
-    if [ "$dash" = "127.0.0.1:8787" ]; then pass "Dashboard lié à $dash uniquement"; else fail "Dashboard : ${dash:-aucun écouteur}"; fi
+    echo "== Services (facultatifs : contrôlés seulement s'ils sont installés)"
+    local bind dash
+    if systemctl cat ollama.service >/dev/null 2>&1; then
+        systemctl is-active --quiet ollama.service && pass "ollama actif" || fail "ollama inactif"
+        bind="$(ss -H -ltn 'sport = :11434' 2>/dev/null | awk '{print $4}' | sort -u | paste -sd' ' -)"
+        if [ "$bind" = "127.0.0.1:11434" ]; then pass "Ollama lié à $bind uniquement"; else fail "Ollama exposé : ${bind:-aucun écouteur}"; fi
+    else
+        note "Ollama non installé (facultatif)"
+    fi
+    if systemctl cat sonar-deck.service >/dev/null 2>&1; then
+        systemctl is-active --quiet sonar-deck.service && pass "tableau de bord web actif" || fail "tableau de bord web inactif"
+        dash="$(ss -H -ltn 'sport = :8787' 2>/dev/null | awk '{print $4}' | sort -u | paste -sd' ' -)"
+        if [ "$dash" = "127.0.0.1:8787" ]; then pass "Tableau de bord lié à $dash uniquement"; else fail "Tableau de bord : ${dash:-aucun écouteur}"; fi
+    else
+        note "tableau de bord web non installé (facultatif)"
+    fi
 
     echo "== Firewall"
     if [ "$(cmd_fw status)" = "Kill-switch ARMED" ]; then pass "kill-switch armé"; else fail "kill-switch désarmé"; fi
@@ -620,8 +648,8 @@ step2_wg_act() {
             cat > "$WG_STAGE_DIR/exemple-vpn.conf.template" <<'TPL_EOF'
 [Interface]
 PrivateKey = <TA_CLE_PRIVEE_WIREGUARD>
-Address = 10.2.0.2/32
-DNS = 10.2.0.1
+Address = <ADRESSE_DU_TUNNEL, ex. 10.x.x.x/32>
+DNS = <DNS_DU_FOURNISSEUR>   # optionnel
 
 [Peer]
 PublicKey = <CLE_PUBLIQUE_SERVEUR>
@@ -798,6 +826,7 @@ import http.server
 import json
 import os
 import re
+import shutil
 import subprocess
 import threading
 import time
@@ -880,6 +909,8 @@ def get_ollama():
             return "OLLAMA: ACTIVE (%s)" % models[0].get("name", "?"), True
         return "OLLAMA: IDLE (no model loaded)", True
     except Exception:
+        if shutil.which("ollama") is None:
+            return "OLLAMA: NOT INSTALLED", True        # facultatif : pas une erreur
         return "OLLAMA: DOWN", False
 
 
@@ -1142,12 +1173,35 @@ step6_deck_ver() {
 # ------------------------------------------------------------------- main ----
 main() {
     preflight_guards
-    execute_step "1-KVPN"   "Installation du helper kvpn (WireGuard, kill-switch, NetBird-safe)" step1_kvpn_act step1_kvpn_ver
-    execute_step "2-WG"     "Import des profils WireGuard (~/wg-profiles -> /etc/wireguard)"      step2_wg_act   step2_wg_ver
-    execute_step "3-PKGS"   "Installation des paquets système & réseau"                           step3_pkgs_act step3_pkgs_ver
-    execute_step "4-OLLAMA" "Installation & configuration d'Ollama (127.0.0.1 uniquement)"        step4_ollama_act step4_ollama_ver
-    execute_step "5-FW"     "Kill-switch nftables (table dédiée sonar_fw, service sonar-fw)"      step5_fw_act   step5_fw_ver
-    execute_step "6-DECK"   "Déploiement du tableau de bord sonar-deck (127.0.0.1:8787)"          step6_deck_act step6_deck_ver
+    local vpn="${SONAR_VPN:-yes}" web="${SONAR_WEB:-yes}"
+
+    if [ "$vpn" = "no" ]; then
+        skip_step "1-KVPN" "Helper kvpn (WireGuard, kill-switch)" "SONAR_VPN=no"
+        skip_step "2-WG"   "Import des profils WireGuard" "SONAR_VPN=no"
+    else
+        execute_step "1-KVPN" "Installation du helper kvpn (WireGuard, kill-switch, mesh-safe)" step1_kvpn_act step1_kvpn_ver
+        execute_step "2-WG"   "Import des profils WireGuard (~/wg-profiles -> /etc/wireguard)"   step2_wg_act   step2_wg_ver
+    fi
+
+    execute_step "3-PKGS" "Installation des paquets système & réseau" step3_pkgs_act step3_pkgs_ver
+
+    if want_ollama; then
+        execute_step "4-OLLAMA" "Installation & configuration d'Ollama (127.0.0.1 uniquement)" step4_ollama_act step4_ollama_ver
+    else
+        skip_step "4-OLLAMA" "Ollama (IA locale)" "non demandé (SONAR_OLLAMA=yes pour l'installer)"
+    fi
+
+    if [ "$vpn" = "no" ]; then
+        skip_step "5-FW" "Kill-switch nftables" "SONAR_VPN=no"
+    else
+        execute_step "5-FW" "Kill-switch nftables (table dédiée sonar_fw, service sonar-fw)" step5_fw_act step5_fw_ver
+    fi
+
+    if [ "$web" = "no" ]; then
+        skip_step "6-DECK" "Tableau de bord web" "SONAR_WEB=no"
+    else
+        execute_step "6-DECK" "Déploiement du tableau de bord web (127.0.0.1:8787)" step6_deck_act step6_deck_ver
+    fi
     print_summary
 }
 

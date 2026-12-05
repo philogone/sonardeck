@@ -42,7 +42,9 @@ BG_ALPHA = [1.0]          # 1.0 = console ; <1 = widget transparent
 STAGE_DIR = os.path.expanduser("~/wg-profiles")
 NOPROXY = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
-SERVICES = [
+# Services SURVEILLÉS s'ils sont installés (aucun n'est requis). Ajoutez les vôtres dans
+# ~/.config/sonar-deck/services.conf : une ligne « unité  ÉTIQUETTE » (ex. « suricata SURICATA »).
+DEFAULT_SERVICES = [
     ("wazuh-agent", "WAZUH AGENT"),
     ("ollama", "OLLAMA"),
     ("netbird", "NETBIRD"),
@@ -50,6 +52,7 @@ SERVICES = [
     ("sonar-fw", "KILL-SWITCH"),
     ("sonar-deck", "WEB DECK :8787"),
 ]
+USER_SERVICES = os.path.expanduser("~/.config/sonar-deck/services.conf")
 
 PALETTES = {
     "P1": dict(fg="#39ff14", dim="#1b7a0a", bg="#050a05", panel="#081208", warn="#ffb000", crit="#ff3b30"),
@@ -148,6 +151,7 @@ class Collector(threading.Thread):
         self.logs_ts = 0.0
         self.seen_logs, self.logs_seeded, self.pending_drops = set(), False, []
         self.seen_ev = set()
+        self.svc_list, self.svc_known, self.svc_ts = [], set(), 0.0
 
     def force(self):
         self.ip["ts"] = 0.0
@@ -224,12 +228,19 @@ class Collector(threading.Thread):
 
     # -- IP de sortie (thread dédié, ne bloque pas la boucle)
     def _fetch_ip(self, key):
+        val, tor = "OFFLINE", None
         try:
             with NOPROXY.open("https://check.torproject.org/api/ip", timeout=6) as r:
                 j = json.loads(r.read(2048))
             val, tor = str(j.get("IP", "?")), bool(j.get("IsTor"))
         except Exception:
-            val, tor = "OFFLINE", None
+            try:                                          # repli : sans indication Tor
+                with NOPROXY.open("https://api.ipify.org", timeout=6) as r:
+                    cand = r.read(64).decode("ascii", "replace").strip()
+                if re.fullmatch(r"[0-9a-fA-F:.]{3,45}", cand):
+                    val = cand
+            except Exception:
+                pass
         self.ip.update(val=val, tor=tor, ts=time.time(), key=key, busy=False)
 
     def ext_ip(self, key):
@@ -240,6 +251,23 @@ class Collector(threading.Thread):
             self.ip["busy"] = True
             threading.Thread(target=self._fetch_ip, args=(key,), daemon=True).start()
         return self.ip["val"], self.ip["tor"]
+
+    def service_list(self):
+        """Services affichés : ceux de DEFAULT_SERVICES réellement installés + ceux du fichier utilisateur."""
+        if time.time() - self.svc_ts > 60:
+            out = sh(["systemctl", "list-unit-files", "--type=service", "--no-legend", "--no-pager"], timeout=4)
+            self.svc_known = {l.split()[0][:-8] for l in out.splitlines() if l.split() and l.split()[0].endswith(".service")}
+            lst = [(u, lbl) for u, lbl in DEFAULT_SERVICES if u in self.svc_known]
+            try:
+                with open(USER_SERVICES) as f:
+                    for line in f:
+                        parts = line.split("#")[0].split(None, 1)
+                        if parts and all(parts[0] != u for u, _ in lst):
+                            lst.append((parts[0].removesuffix(".service"), (parts[1].strip() if len(parts) > 1 else parts[0]).upper()))
+            except OSError:
+                pass
+            self.svc_list, self.svc_ts = lst, time.time()
+        return self.svc_list
 
     @staticmethod
     def addr_map():
@@ -336,8 +364,9 @@ class Collector(threading.Thread):
         d["drops"] = fresh
         d["logs"] = [self._fmt_event(l) for l in shown[-8:]] or ["[NO ANOMALY LOGGED]"]
 
-    @staticmethod
-    def ollama():
+    def ollama(self):
+        if "ollama" not in self.svc_known and shutil.which("ollama") is None:
+            return "N/A"
         try:
             with NOPROXY.open("http://127.0.0.1:11434/api/ps", timeout=1) as r:
                 models = json.loads(r.read(65536)).get("models") or []
@@ -361,10 +390,15 @@ class Collector(threading.Thread):
         d["dns_state"] = a.get("dns_state", "?")
         d["dns"] = ", ".join(a.get("dns_addresses") or []) or "NONE"
 
-        units = [u for u, _ in SERVICES]
-        states = (sh(["systemctl", "is-active"] + units).splitlines() + [""] * len(units))[:len(units)]
+        svc = self.service_list()
+        units = [u for u, _ in svc]
+        states = (sh(["systemctl", "is-active"] + units).splitlines() + [""] * len(units))[:len(units)] if units else []
+        d["service_list"] = svc
         d["services"] = {u: states[i] or "unknown" for i, u in enumerate(units)}
-        d["fw_up"] = d["services"]["sonar-fw"] == "active"
+        d["fw_up"] = d["services"].get("sonar-fw") == "active"
+        d["caps"] = {"helper": os.path.exists(MODE_HELPER), "polkit": shutil.which("pkexec") is not None,
+                     "kvpn": os.path.exists(KVPN), "tor": shutil.which("anonsurf") is not None,
+                     "profiles": bool(read_profiles())}
 
         if d["tor"]:
             d["mode"] = "TOR"
@@ -468,6 +502,8 @@ class DemoCollector(Collector):
         return {
             "wg": "WG_UP us-free-137", "wg_up": True, "wg_iface": "us-free-137", "mesh": "MESH_UP wt0",
             "tor": False, "dns_state": "clearnet", "dns": "10.2.0.1",
+            "service_list": [(u, l) for u, l in DEFAULT_SERVICES],
+            "caps": {"helper": True, "polkit": True, "kvpn": True, "tor": True, "profiles": True},
             "services": {"wazuh-agent": "active", "ollama": "active", "netbird": "active", "tor": "inactive",
                          "sonar-fw": "active", "sonar-deck": "active"},
             "fw_up": True, "mode": "VPN", "iface": "wlan0", "ip": "198.51.100.23", "is_tor": False,
@@ -839,6 +875,7 @@ def main():
             self.set_default_size(800 if widget else 1200, 780)
             self.palette = "P1"
             self.busy = False
+            self.mode_ok = {"direct": True, "vpn": True, "tor": True}
             self.cur_mode = ""
             self.profiles = []
             self.provider = Gtk.CssProvider()
@@ -920,6 +957,7 @@ def main():
             row.pack_start(k, False, False, 0)
             row.pack_end(v, True, True, 0)
             box.pack_start(row, False, False, 1)
+            self._last_row = row
             return v
 
         def metric(self, box, name, **kw):
@@ -1036,10 +1074,11 @@ def main():
             self.v_ai = self.kv(p, "AI ENGINE")
             mid.pack_start(p, False, False, 0)
 
-            p = self.panel("SERVICES")
-            self.svc = {}
-            for unit, label in SERVICES:
-                self.svc[unit] = self.kv(p, label)
+            p = self.panel("SERVICES  (détectés)")
+            self.svc_panel, self.svc, self.svc_rows, self.svc_cur = p, {}, [], None
+            self.svc_empty = Gtk.Label(label="aucun service surveillé détecté", xalign=0)
+            self.svc_empty.get_style_context().add_class("dim")
+            p.pack_start(self.svc_empty, False, False, 0)
             mid.pack_start(p, True, True, 0)
 
             # -- droite : sockets + action log
@@ -1088,10 +1127,48 @@ def main():
             self.busy = busy
             self.busy_lbl.set_text(text)
             self.set_cls(self.busy_lbl, "warn" if busy else "dim")
-            for b in self.mode_btns.values():
-                b.set_sensitive(not busy)
-            self.combo.set_sensitive(not busy)
+            self.refresh_sensitivity()
+            self.combo.set_sensitive(not busy and self.mode_ok.get("vpn", False))
             self.newid_btn.set_sensitive(not busy and self.cur_mode == "TOR")
+
+        def refresh_sensitivity(self):
+            for key, b in self.mode_btns.items():
+                b.set_sensitive(not self.busy and self.mode_ok.get(key, False))
+
+        def apply_caps(self, caps):
+            """Désactive proprement (avec explication) ce dont les modules ne sont pas installés."""
+            base = caps["helper"] and caps["polkit"]
+            why_base = ("bascules indisponibles : " + ("helper sonar-mode absent (relancez gui/install.sh)" if not caps["helper"]
+                                                        else "pkexec/polkit absent"))
+            self.mode_ok = {
+                "direct": base,
+                "vpn": base and caps["kvpn"] and caps["profiles"],
+                "tor": base and caps["tor"],
+            }
+            tips = {
+                "direct": "" if self.mode_ok["direct"] else why_base,
+                "vpn": "" if self.mode_ok["vpn"] else (why_base if not base else
+                       "module VPN absent : installez deploy/sonar-deck-deploy.sh" if not caps["kvpn"] else
+                       "aucun profil WireGuard : déposez un .conf dans ~/wg-profiles puis `sudo kvpn import`"),
+                "tor": "" if self.mode_ok["tor"] else (why_base if not base else
+                       "anonsurf introuvable (propre à Parrot OS) : le mode TOR n'est pas disponible"),
+            }
+            for key, b in self.mode_btns.items():
+                b.set_tooltip_text(tips[key] or None)
+            self.refresh_sensitivity()
+            if not self.busy and not (self.mode_ok["vpn"] or self.mode_ok["tor"]):
+                self.busy_lbl.set_text("SURVEILLANCE SEULE : aucun module VPN / Tor détecté")
+                self.set_cls(self.busy_lbl, "dim")
+
+        def rebuild_services(self, lst):
+            for r in self.svc_rows:
+                self.svc_panel.remove(r)
+            self.svc, self.svc_rows, self.svc_cur = {}, [], lst
+            for unit, label in lst:
+                self.svc[unit] = self.kv(self.svc_panel, label)
+                self.svc_rows.append(self._last_row)
+                self._last_row.show_all()
+            self.svc_empty.set_visible(not lst)
 
         def confirm(self, text):
             dlg = Gtk.MessageDialog(transient_for=self, flags=0, message_type=Gtk.MessageType.WARNING,
@@ -1155,6 +1232,9 @@ def main():
                 self.log_action("télémétrie : " + d["error"])
                 return False
             self.cur_mode = d["mode"]
+            self.apply_caps(d["caps"])
+            if d["service_list"] != self.svc_cur:
+                self.rebuild_services(d["service_list"])
             for key, b in self.mode_btns.items():
                 ctx = b.get_style_context()
                 (ctx.add_class if d["mode"].lower() == key else ctx.remove_class)("active")
@@ -1185,7 +1265,7 @@ def main():
             self.set_cls(self.v_fw, "ok" if d["fw_up"] else "warn")
             self.v_dns.set_text("%s (%s)" % (d["dns"], d["dns_state"]))
             self.v_ai.set_text("OLLAMA: " + d["ollama"])
-            self.set_cls(self.v_ai, "crit" if d["ollama"] == "DOWN" else "ok")
+            self.set_cls(self.v_ai, "crit" if d["ollama"] == "DOWN" else "dim" if d["ollama"] == "N/A" else "ok")
             for unit, lbl in self.svc.items():
                 st = d["services"].get(unit, "unknown")
                 lbl.set_text(("● " if st == "active" else "○ ") + st.upper())
@@ -1208,7 +1288,7 @@ def main():
             self.log_buf.set_text("\n".join(d["logs"]))
             t = d["threat"]
             if not t["sensor"]:
-                self.dial.set_state(0, "NO SENSOR", "sudo ~/sonar-deck-gui/install.sh")
+                self.dial.set_state(0, "NO SENSOR", "sudo gui/install.sh")
                 self.threat_buf.set_text("capteur d'intrusion absent (service sonar-events)")
             else:
                 self.dial.set_state(t["score"], t["level"], "PROBES %d | SRC %d | AUTH %d | SCAN %d" % (

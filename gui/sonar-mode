@@ -13,15 +13,17 @@ KVPN=/usr/local/bin/kvpn
 ETC=/etc/sonar-deck
 
 [ "$EUID" -eq 0 ] || { echo "sonar-mode : root requis (utilise la console ou pkexec)." >&2; exit 1; }
-for c in "$KVPN" /usr/bin/anonsurf /usr/bin/jq; do
-    [ -x "$c" ] || { echo "sonar-mode : composant manquant : $c" >&2; exit 1; }
-done
 
 exec 9>/run/sonar-mode.lock
 flock -n 9 || { echo "Une bascule est déjà en cours."; exit 75; }
 
 say() { echo "[sonar-mode] $*"; }
-tor_active() { anonsurf status --json 2>/dev/null | jq -e '.anonsurf_active == true' >/dev/null 2>&1; }
+# Composants OPTIONNELS : chaque mode n'exige que ce dont il a besoin.
+have_kvpn() { [ -x "$KVPN" ]; }
+have_tor()  { command -v anonsurf >/dev/null 2>&1; }
+need_kvpn() { have_kvpn || { say "module VPN absent ($KVPN) : installez le déploiement (deploy/sonar-deck-deploy.sh)."; exit 3; }; }
+need_tor()  { have_tor || { say "anonsurf introuvable : le mode TOR n'est pas disponible sur ce système."; exit 3; }; }
+tor_active() { have_tor && anonsurf status --json 2>/dev/null | grep -Eq '"anonsurf_active"[[:space:]]*:[[:space:]]*true'; }
 
 refresh_profiles() {
     install -d -m 755 "$ETC"
@@ -41,11 +43,14 @@ MODE="${1:-}"
 case "$MODE" in
     direct)
         stop_tor || exit 1
-        say "arrêt du VPN..."; "$KVPN" down
-        say "désarmement du kill-switch..."; "$KVPN" fw off
+        if have_kvpn; then
+            say "arrêt du VPN..."; "$KVPN" down
+            say "désarmement du kill-switch..."; "$KVPN" fw off
+        fi
         say "mode DIRECT actif (aucune protection)."
         ;;
     vpn)
+        need_kvpn
         PROF="${2:-}"
         [[ "$PROF" =~ ^[a-zA-Z0-9_=+.-]{1,15}$ ]] || { say "nom de profil invalide."; exit 2; }
         [ -f "/etc/wireguard/$PROF.conf" ] || { say "profil introuvable : $PROF"; exit 2; }
@@ -58,14 +63,18 @@ case "$MODE" in
         say "mode VPN actif ($PROF) + kill-switch armé."
         ;;
     tor)
-        say "arrêt du VPN..."; "$KVPN" down
-        say "pause du kill-switch (anonsurf gère ses propres règles)..."; "$KVPN" fw off
+        need_tor
+        if have_kvpn; then
+            say "arrêt du VPN..."; "$KVPN" down
+            say "pause du kill-switch (anonsurf gère ses propres règles)..."; "$KVPN" fw off
+        fi
         say "démarrage d'anonsurf (peut durer ~30 s)..."
         anonsurf start || { say "ÉCHEC : anonsurf start — retour en DIRECT."; exit 1; }
         tor_active || { say "ÉCHEC : anonsurf démarré mais inactif."; exit 1; }
         say "mode TOR actif."
         ;;
     newid)
+        need_tor
         tor_active || { say "Tor n'est pas actif."; exit 1; }
         anonsurf changeid && say "nouvelle identité Tor demandée."
         ;;

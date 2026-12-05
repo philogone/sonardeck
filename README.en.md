@@ -17,7 +17,7 @@ SONAR DECK is a set of scripts and a desktop UI for **Parrot OS / Debian** that:
 - shows a **radar** that places every connection by protection level and flags **leaks** outside the tunnel;
 - watches for **intrusion attempts** (probes, port scans, authentication failures) on an **analog dial**;
 - runs as a **transparent desktop widget**, conky / BGInfo style;
-- coexists with a **[NetBird](https://netbird.io)** mesh agent, a **[Wazuh](https://wazuh.com)** agent and a local **[Ollama](https://ollama.com)**.
+- **works with or without** [NetBird](https://netbird.io), [Wazuh](https://wazuh.com), [Ollama](https://ollama.com), [anonsurf](https://gitlab.com/parrotsec/anonsurf) or a VPN: **no third-party tool is required**. Whatever is installed is detected and shown; whatever is missing is simply hidden or greyed out.
 
 > **Status: beta.** Tested on Parrot OS 7.4 (Debian 13 base), KDE Plasma 6 / Wayland only. TOR mode alongside NetBird is not validated yet — see [Known limitations](#known-limitations). Test reports are very welcome.
 
@@ -40,13 +40,42 @@ SONAR DECK is a set of scripts and a desktop UI for **Parrot OS / Debian** that:
 | **Local AI** | [Ollama](https://ollama.com) bound to `127.0.0.1:11434`, model sized to RAM (`qwen2.5-coder:7b` or `:3b`). |
 | **Reliable deployment** | Verified steps, detailed log, backups, retry / skip / abort prompts, final report. |
 
+## Modules and dependencies
+
+Every third-party piece is detected at runtime; its absence disables *only* the matching feature, with an explanation — never a blocking error.
+
+| Component | Required? | Without it |
+|---|---|---|
+| Python 3 + GTK3 | for the console / widget | the web dashboard (stdlib only) still works |
+| `systemd` | yes | unsupported |
+| `nftables` | for the intrusion sensor and kill-switch | no inbound-probe detection (auth failures still tracked) |
+| **WireGuard VPN**: *any* provider (Proton, Mullvad, IVPN, your own server…) | only for `VPN` mode and the kill-switch | `VPN` button greyed out; radar, dial and widget work the same |
+| [anonsurf](https://gitlab.com/parrotsec/anonsurf) (Parrot OS) | only for `TOR` mode | `TOR` button greyed out |
+| `polkit` / `pkexec` | for mode switches | **read-only** console |
+| NetBird | no | auto-detected; no rule added if absent |
+| Wazuh | no | its service row only appears if installed |
+| Ollama | no | install is offered, never forced; shown as `N/A` |
+| Internet access for the exit IP | no | `SONAR_NO_EXTIP=1`; two services are tried in turn |
+| `apt` (Debian/Ubuntu/Parrot) | for `deploy/` only | `gui/install.sh` does not use `apt`; install `nftables` and `wireguard-tools` by hand |
+
+**Your own services:** list them in `~/.config/sonar-deck/services.conf` (one `unit LABEL` per line, e.g. `suricata SURICATA`) to show them in the *Services* panel.
+
 ## Install
+
+| Your need | Commands |
+|---|---|
+| **Monitoring only** (radar, intrusion dial, widget) — no VPN, nothing else | `sudo ./gui/install.sh` |
+| **VPN + kill-switch**, no AI, no web dashboard | `SONAR_OLLAMA=no SONAR_WEB=no sudo -E ./deploy/sonar-deck-deploy.sh` then `sudo ./gui/install.sh` |
+| **Web dashboard** without a VPN | `SONAR_VPN=no sudo -E ./deploy/sonar-deck-deploy.sh` |
+| **Everything** | `SONAR_OLLAMA=yes sudo -E ./deploy/sonar-deck-deploy.sh` then `sudo ./gui/install.sh` |
+
+Step by step, full install:
 
 ```bash
 git clone https://github.com/philogone/sonardeck.git
 cd sonardeck
 
-# 1. Put your WireGuard profiles in ~/wg-profiles/
+# 1. (for VPN mode) put your WireGuard profiles in ~/wg-profiles/ — any provider
 mkdir -p ~/wg-profiles && chmod 700 ~/wg-profiles
 cp ~/Downloads/*.conf ~/wg-profiles/
 
@@ -65,7 +94,7 @@ sudo kvpn fw on
 sudo kvpn check
 ```
 
-**Requirements:** Parrot OS / Debian with systemd; `python3-gi gir1.2-gtk-3.0 python3-gi-cairo` for the UI; a polkit agent; [anonsurf](https://gitlab.com/parrotsec/anonsurf) for TOR mode; a compositor for the transparent widget (on Wayland it runs through XWayland).
+**Strictly required:** systemd, and `python3-gi gir1.2-gtk-3.0 python3-gi-cairo` for the desktop UI. Everything else is optional — see [Modules and dependencies](#modules-and-dependencies). The transparent widget needs a compositor (on Wayland it runs through XWayland).
 
 ## Usage
 
@@ -106,7 +135,7 @@ Report vulnerabilities as described in [`SECURITY.md`](SECURITY.md).
 
 ## Known limitations
 
-- **TOR mode + NetBird / Wazuh** is unvalidated; the mesh may drop while in TOR mode. `DIRECT` restores the normal state.
+- **TOR mode + NetBird / Wazuh** (only if you use them) is unvalidated; the mesh may drop while in TOR mode. `DIRECT` restores the normal state.
 - **Hostname endpoints:** with the kill-switch armed and the VPN down, DNS is blocked; resolve before arming (Proton profiles use IPs).
 - The intrusion sensor only sees *inbound connections to this host*; it is an indicator, not an IDS. It is rate-limited and may be noisy on hostile networks.
 - Leak detection is not possible in TOR mode (transparent redirection).
