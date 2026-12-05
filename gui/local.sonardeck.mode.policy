@@ -14,4 +14,15 @@
     <annotate key="org.freedesktop.policykit.exec.path">/usr/local/bin/sonar-mode</annotate>
     <annotate key="org.freedesktop.policykit.exec.allow_gui">true</annotate>
   </action>
+  <action id="local.sonardeck.incident">
+    <description>Réponse à incident SONAR DECK (bloquer, capturer, rapport)</description>
+    <message>Authentification requise pour agir sur une source suspecte (pare-feu, capture)</message>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/local/bin/sonar-incident</annotate>
+    <annotate key="org.freedesktop.policykit.exec.allow_gui">true</annotate>
+  </action>
 </policyconfig>

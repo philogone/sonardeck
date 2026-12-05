@@ -143,7 +143,8 @@ Report vulnerabilities as described in [`SECURITY.md`](SECURITY.md).
 
 ## Roadmap
 
-- **Incident-response module** (under study): *temporary* blocking of a source from the dial (never the gateway, DNS, Wazuh server or NetBird hosts), packet capture of the incident, **low-interaction** honeypot and tarpit, **passive** source identification (whois, ASN, reverse DNS) and an actionable **incident report** (timeline, IOCs, MITRE ATT&CK mapping). *Out of scope by design:* any offensive action against a third party ("hack back").
+- **Incident-response modules** (`incident`, `honeypot`) — shipped as beta: temporary block with safeguards (never gateway, DNS, Wazuh, NetBird, VPN endpoints), packet capture, low-interaction honeypot/tarpit, passive identification (reverse DNS, whois) and a JSON/Markdown/HTML report with MITRE ATT&CK mapping; see `sonar-incident --help` and `sonar-modules info incident`. *Out of scope by design:* any offensive action against a third party ("hack back").
+- **Security audit of the code** (priority before any stable release): review of privileged components (`sonar-mode`, `sonar-incident`, `kvpn`, polkit policy), untrusted inputs (logs, WireGuard profiles, file names) and kill-switch leaks; findings published in `docs/`.
 - Validate TOR mode alongside a NetBird mesh; more desktop environments for the widget.
 
 ## Uninstall

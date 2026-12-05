@@ -1,0 +1,12 @@
+name        = "ufw"
+title       = "UFW : pare-feu simplifié"
+description = "Affiche l'état du pare-feu UFW."
+category    = "detection"
+risk        = "passive"
+requires_commands = ["ufw"]
+requires_units    = ["ufw"]
+apt         = ["ufw"]
+reads       = ["état du service ufw"]
+writes      = []
+network     = false
+needs_root  = false

@@ -1,0 +1,11 @@
+name        = "clamav"
+title       = "ClamAV : antivirus"
+description = "Affiche l'état du démon ClamAV et de la mise à jour des signatures."
+category    = "integrite"
+risk        = "passive"
+requires_commands = ["clamscan"]
+apt         = ["clamav"]
+reads       = ["état des services clamav"]
+writes      = []
+network     = false
+needs_root  = false

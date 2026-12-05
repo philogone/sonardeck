@@ -1,0 +1,11 @@
+name        = "aide"
+title       = "AIDE : intégrité des fichiers"
+description = "Affiche la présence de la base d'intégrité AIDE."
+category    = "integrite"
+risk        = "passive"
+requires_commands = ["aide"]
+apt         = ["aide"]
+reads       = ["/var/lib/aide (existence)"]
+writes      = []
+network     = false
+needs_root  = false

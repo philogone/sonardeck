@@ -1,0 +1,12 @@
+name        = "auditd"
+title       = "auditd : audit système"
+description = "Affiche l'état du démon d'audit Linux."
+category    = "detection"
+risk        = "passive"
+requires_commands = ["auditctl"]
+requires_units    = ["auditd"]
+apt         = ["auditd"]
+reads       = ["état du service auditd"]
+writes      = []
+network     = false
+needs_root  = false

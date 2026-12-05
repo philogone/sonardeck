@@ -1,0 +1,12 @@
+name        = "suricata"
+title       = "Suricata : détection d'intrusion réseau (IDS)"
+description = "Affiche l'état de Suricata ; ses alertes peuvent alimenter le cadran via Wazuh ou fast.log."
+category    = "detection"
+risk        = "passive"
+requires_commands = ["suricata"]
+requires_units    = ["suricata"]
+apt         = ["suricata"]
+reads       = ["/var/log/suricata/fast.log (si lisible)"]
+writes      = []
+network     = false
+needs_root  = false

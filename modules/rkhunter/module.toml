@@ -1,0 +1,11 @@
+name        = "rkhunter"
+title       = "rkhunter : recherche de rootkits"
+description = "Affiche la date du dernier contrôle rkhunter."
+category    = "integrite"
+risk        = "passive"
+requires_commands = ["rkhunter"]
+apt         = ["rkhunter"]
+reads       = ["/var/log/rkhunter.log (si lisible)"]
+writes      = []
+network     = false
+needs_root  = false

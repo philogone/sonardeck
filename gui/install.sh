@@ -47,6 +47,8 @@ fi
 # --- capteur d'intrusion : table nft passive + extracteur d'événements
 # --- bibliothèque de modules activables (sonar-modules)
 install -m 755 -o root -g root "$SRC/sonar-modules" /usr/local/bin/sonar-modules
+install -m 755 -o root -g root "$SRC/sonar-incident" /usr/local/bin/sonar-incident
+install -m 755 -o root -g root "$SRC/sonar-honeypot" /usr/local/bin/sonar-honeypot
 rm -rf /usr/local/share/sonar-deck/modules
 install -d -m 755 -o root -g root /usr/local/share/sonar-deck
 cp -a "$SRC/../modules" /usr/local/share/sonar-deck/modules

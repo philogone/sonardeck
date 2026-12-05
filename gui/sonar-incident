@@ -1,0 +1,440 @@
+#!/usr/bin/env python3
+"""sonar-incident : réponse à incident DÉFENSIVE de SONAR DECK.
+
+  sonar-incident block <ip> [--ttl 1h] [--reason TXT]   bloque l'entrant depuis <ip> (temporaire)
+  sonar-incident unblock <ip>
+  sonar-incident blocked                                 adresses bloquées et durée restante
+  sonar-incident capture <ip> [--seconds 120]            capture de paquets (tcpdump) limitée à <ip>
+  sonar-incident identify <ip>                           identification PASSIVE (DNS inverse, whois)
+  sonar-incident report <ip> [--out DIR]                 rapport JSON + Markdown + HTML
+
+Périmètre : cette commande n'agit QUE sur cette machine (pare-feu local, journaux, captures).
+Aucune connexion vers l'adresse suspecte, aucune contre-attaque : l'identification interroge
+uniquement le DNS et les registres whois publics.
+Garde-fous : passerelle, résolveurs DNS, serveur Wazuh, hôtes NetBird, endpoints WireGuard,
+adresses locales, loopback, multicast et link-local ne sont JAMAIS bloqués.
+"""
+import datetime as dt
+import html
+import ipaddress
+import json
+import os
+import re
+import shutil
+import socket
+import subprocess
+import sys
+
+TABLE = "sonar_ir"
+STATE = os.environ.get("SONAR_IR_DIR", "/var/lib/sonar-deck/incidents")
+EVENTS = os.environ.get("SONAR_EVENTS", "/run/sonar-deck/events.log")
+HONEYPOT = os.environ.get("SONAR_HP_LOG", "/var/log/sonar-deck/honeypot.jsonl")
+NB_HOSTS = "/etc/sonar-deck/netbird-hosts"
+MAX_TTL = 7 * 86400
+MAX_CAPTURE = 600
+MITRE = {
+    "scan": ("TA0043 Reconnaissance", "T1595.001 Active Scanning: Scanning IP Blocks"),
+    "probe": ("TA0043 Reconnaissance", "T1595 Active Scanning"),
+    "auth": ("TA0006 Credential Access", "T1110 Brute Force"),
+    "decoy": ("TA0043 Reconnaissance", "T1595 Active Scanning (a contacté un service leurre)"),
+}
+
+
+def die(msg, code=1):
+    print("sonar-incident : " + msg, file=sys.stderr)
+    sys.exit(code)
+
+
+def run(argv, **kw):
+    try:
+        return subprocess.run(argv, capture_output=True, text=True, timeout=kw.pop("timeout", 20), **kw)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return subprocess.CompletedProcess(argv, 127, "", str(e))
+
+
+def parse_ip(s):
+    try:
+        return ipaddress.ip_address(s.strip())
+    except ValueError:
+        die(f"adresse invalide : {s!r}")
+
+
+def parse_ttl(s):
+    m = re.fullmatch(r"(\d{1,6})([smhd]?)", s)
+    if not m:
+        die("durée invalide (ex. 30m, 1h, 2d)")
+    n = int(m.group(1)) * {"": 1, "s": 1, "m": 60, "h": 3600, "d": 86400}[m.group(2)]
+    if not 10 <= n <= MAX_TTL:
+        die("durée hors limites (10 s à 7 j)")
+    return n
+
+
+# ---------------------------------------------------------------- garde-fous
+def protected_addresses():
+    """Adresses à ne JAMAIS bloquer, avec la raison."""
+    prot = {}
+    out = run(["ip", "-j", "addr"]).stdout
+    try:
+        for itf in json.loads(out or "[]"):
+            for a in itf.get("addr_info", []):
+                prot[ipaddress.ip_address(a["local"])] = "adresse de cette machine"
+    except (ValueError, KeyError):
+        pass
+    for fam in ("-4", "-6"):
+        try:
+            for r in json.loads(run(["ip", "-j", fam, "route", "show", "default"]).stdout or "[]"):
+                if r.get("gateway"):
+                    prot[ipaddress.ip_address(r["gateway"])] = "passerelle par défaut"
+        except (ValueError, KeyError):
+            pass
+    try:
+        for line in open("/etc/resolv.conf"):
+            p = line.split()
+            if len(p) >= 2 and p[0] == "nameserver":
+                try:
+                    prot[ipaddress.ip_address(p[1].split("%")[0])] = "résolveur DNS"
+                except ValueError:
+                    pass
+    except OSError:
+        pass
+    try:
+        txt = open("/var/ossec/etc/ossec.conf", errors="replace").read()
+        for m in re.finditer(r"<address>\s*([^<\s]+)\s*</address>", txt):
+            try:
+                prot[ipaddress.ip_address(m.group(1))] = "serveur Wazuh"
+            except ValueError:
+                pass
+    except OSError:
+        pass
+    for path, why in ((NB_HOSTS, "hôte NetBird"),):
+        try:
+            for tok in re.findall(r"[0-9a-fA-F:.]{3,45}", open(path).read()):
+                try:
+                    prot[ipaddress.ip_address(tok)] = why
+                except ValueError:
+                    pass
+        except OSError:
+            pass
+    try:
+        for f in os.listdir("/etc/wireguard"):
+            if f.endswith(".conf"):
+                for m in re.finditer(r"^\s*Endpoint\s*=\s*\[?([0-9a-fA-F:.]+)\]?:\d+", open(os.path.join("/etc/wireguard", f)).read(), re.M):
+                    try:
+                        prot[ipaddress.ip_address(m.group(1))] = "endpoint WireGuard"
+                    except ValueError:
+                        pass
+    except OSError:
+        pass
+    return prot
+
+
+def refuse_reason(ip):
+    if ip.is_loopback or ip.is_multicast or ip.is_link_local or ip.is_unspecified or ip.is_reserved:
+        return "adresse spéciale (loopback / multicast / link-local / réservée)"
+    return protected_addresses().get(ip)
+
+
+# ---------------------------------------------------------------- blocage
+def need_root():
+    if os.geteuid() != 0:
+        die("exige root (sudo).")
+
+
+def ensure_table():
+    if run(["nft", "list", "table", "inet", TABLE]).returncode == 0:
+        return
+    rules = f"""table inet {TABLE} {{
+    set blocked4 {{ type ipv4_addr; flags timeout; }}
+    set blocked6 {{ type ipv6_addr; flags timeout; }}
+    chain input {{
+        type filter hook input priority -45; policy accept;
+        ip saddr @blocked4 counter drop
+        ip6 saddr @blocked6 counter drop
+    }}
+    chain forward {{
+        type filter hook forward priority -45; policy accept;
+        ip saddr @blocked4 counter drop
+        ip6 saddr @blocked6 counter drop
+    }}
+}}
+"""
+    r = run(["nft", "-f", "-"], input=rules)
+    if r.returncode != 0:
+        die("création de la table nftables impossible : " + r.stderr.strip())
+
+
+def log_action(ip, action, extra=""):
+    try:
+        d = os.path.join(STATE, str(ip).replace(":", "_"))
+        os.makedirs(d, mode=0o750, exist_ok=True)
+        with open(os.path.join(d, "actions.log"), "a") as f:
+            f.write(f"{dt.datetime.now().astimezone().isoformat(timespec='seconds')} {action} {extra}\n".rstrip() + "\n")
+    except OSError as e:                      # la journalisation ne doit jamais annuler l'action
+        print(f"avertissement : journal d'actions non écrit ({e})", file=sys.stderr)
+
+
+def cmd_block(ip, ttl, reason):
+    need_root()
+    why = refuse_reason(ip)
+    if why:
+        die(f"REFUSÉ : {ip} est protégé ({why}). Bloquer cette adresse pourrait vous couper du réseau.", 2)
+    ensure_table()
+    setname = "blocked4" if ip.version == 4 else "blocked6"
+    r = run(["nft", "add", "element", "inet", TABLE, setname, f"{{ {ip} timeout {ttl}s }}"])
+    if r.returncode != 0:
+        die("blocage impossible : " + r.stderr.strip())
+    log_action(ip, "BLOCK", f"ttl={ttl}s reason={reason!r}")
+    print(f"{ip} bloqué en entrée pendant {ttl} s (non persistant au redémarrage).")
+
+
+def cmd_unblock(ip):
+    need_root()
+    setname = "blocked4" if ip.version == 4 else "blocked6"
+    r = run(["nft", "delete", "element", "inet", TABLE, setname, f"{{ {ip} }}"])
+    if r.returncode != 0:
+        die("adresse non bloquée ou table absente.")
+    log_action(ip, "UNBLOCK")
+    print(f"{ip} débloqué.")
+
+
+def blocked_list():
+    r = run(["nft", "-j", "list", "table", "inet", TABLE])
+    res = []
+    try:
+        for it in json.loads(r.stdout or "{}").get("nftables", []):
+            s = it.get("set")
+            if s and s.get("elem"):
+                for e in s["elem"]:
+                    el = e.get("elem", e)
+                    if isinstance(el, dict):
+                        res.append({"ip": el.get("val"), "expires_in_s": el.get("expires")})
+    except ValueError:
+        pass
+    return res
+
+
+def cmd_blocked():
+    if os.geteuid() != 0:
+        die("exige root (sudo).")
+    lst = blocked_list()
+    if not lst:
+        print("aucune adresse bloquée.")
+    for b in lst:
+        print(f"{b['ip']:<40} expire dans {b['expires_in_s']} s")
+
+
+# ---------------------------------------------------------------- capture
+def cmd_capture(ip, seconds):
+    need_root()
+    if not shutil.which("tcpdump"):
+        die("tcpdump introuvable (apt install tcpdump).")
+    seconds = max(5, min(seconds, MAX_CAPTURE))
+    d = os.path.join(STATE, str(ip).replace(":", "_"))
+    os.makedirs(d, mode=0o750, exist_ok=True)
+    f = os.path.join(d, dt.datetime.now().strftime("capture-%Y%m%d-%H%M%S.pcap"))
+    print(f"capture de {seconds} s, filtre : host {ip} -> {f}")
+    run(["timeout", "-s", "INT", str(seconds), "tcpdump", "-i", "any", "-nn", "-s", "256", "-w", f, "host", str(ip)], timeout=seconds + 15)
+    os.chmod(f, 0o640) if os.path.exists(f) else None
+    log_action(ip, "CAPTURE", f"{seconds}s {os.path.basename(f)}")
+    print("terminée." if os.path.exists(f) else "aucun fichier produit.")
+
+
+# ---------------------------------------------------------------- identification passive
+def whois_summary(raw):
+    keys = {"netname": "netname", "orgname": "org", "org-name": "org", "organization": "org", "descr": "descr",
+            "country": "country", "origin": "asn", "originas": "asn", "abuse-mailbox": "abuse", "orgabuseemail": "abuse",
+            "cidr": "range", "inetnum": "range", "inet6num": "range", "route": "route", "route6": "route"}
+    out = {}
+    for line in raw.splitlines():
+        m = re.match(r"^\s*([A-Za-z0-9-]+):\s*(.+?)\s*$", line)
+        if m and m.group(1).lower() in keys:
+            out.setdefault(keys[m.group(1).lower()], m.group(2)[:200])
+    return out
+
+
+def identify(ip):
+    info = {"ip": str(ip), "rdns": None, "whois": {}, "note": "Identification passive : DNS inverse + registres whois publics. "
+            "Une adresse n'identifie pas une personne : elle peut être usurpée, partagée (NAT/CGNAT) ou appartenir à une machine compromise."}
+    try:
+        info["rdns"] = socket.gethostbyaddr(str(ip))[0]
+    except OSError:
+        pass
+    if shutil.which("whois"):
+        info["whois"] = whois_summary(run(["whois", str(ip)], timeout=25).stdout)
+    return info
+
+
+def cmd_identify(ip):
+    print(json.dumps(identify(ip), ensure_ascii=False, indent=2))
+
+
+# ---------------------------------------------------------------- rapport
+def events_for(ip):
+    pat = re.compile(r"(?<![0-9a-fA-F:.])" + re.escape(str(ip)) + r"(?![0-9a-fA-F:.])")
+    evs = []
+    try:
+        for line in open(EVENTS, errors="replace"):
+            if pat.search(line):
+                evs.append(line.rstrip())
+    except OSError:
+        pass
+    try:                                              # leurre : ce que la source a ENVOYÉ à notre honeypot
+        for line in open(HONEYPOT, errors="replace"):
+            if pat.search(line):
+                evs.append("HONEYPOT " + line.rstrip()[:400])
+    except OSError:
+        pass
+    return evs
+
+
+def classify(evs):
+    tags, ports = set(), set()
+    for e in evs:
+        if "SONAR_PROBE" in e or "SONAR_IN_DROP" in e:
+            tags.add("probe")
+            m = re.search(r"\bDPT=(\d+)", e)
+            if m:
+                ports.add(int(m.group(1)))
+        if e.startswith("HONEYPOT"):
+            tags.add("decoy")
+            m = re.search(r'"dport": (\d+)', e)
+            if m:
+                ports.add(int(m.group(1)))
+        if re.search(r"Failed password|Failed publickey|Invalid user|authentication failure|FAILED LOGIN|maximum authentication", e, re.I):
+            tags.add("auth")
+    if len(ports) >= 6:
+        tags.add("scan")
+    return sorted(tags), sorted(ports)
+
+
+def build_report(ip):
+    evs = events_for(ip)
+    tags, ports = classify(evs)
+    d = os.path.join(STATE, str(ip).replace(":", "_"))
+    actions = []
+    try:
+        actions = [l.rstrip() for l in open(os.path.join(d, "actions.log"))]
+    except OSError:
+        pass
+    caps = sorted(f for f in os.listdir(d) if f.endswith(".pcap")) if os.path.isdir(d) else []
+    ident = identify(ip)
+    mitre = [{"tactic": MITRE[t][0], "technique": MITRE[t][1]} for t in tags if t in MITRE]
+    abuse = ident["whois"].get("abuse")
+    return {
+        "generated": dt.datetime.now().astimezone().isoformat(timespec="seconds"),
+        "source": str(ip), "identification": ident, "tags": tags, "destination_ports": ports,
+        "events": evs, "event_count": len(evs), "response_actions": actions, "captures": caps, "mitre_attack": mitre,
+        "iocs": {"ip": str(ip), "rdns": ident["rdns"], "asn": ident["whois"].get("asn"), "range": ident["whois"].get("range") or ident["whois"].get("route")},
+        "recommendations": [
+            "Conserver ce rapport et les captures comme preuves (horodatage, intégrité : sha256sum).",
+            "Bloquer temporairement la source : sudo sonar-incident block " + str(ip) + " --ttl 24h",
+            ("Signaler à l'opérateur : " + abuse) if abuse else "Signaler à l'opérateur via le contact « abuse » du registre whois.",
+            "En cas de compromission avérée ou de préjudice : dépôt de plainte / signalement au CERT national (ex. cybermalveillance.gouv.fr, CERT-FR).",
+            "Ne PAS riposter : une adresse source est souvent usurpée ou appartient à une victime compromise ; toute contre-attaque est illégale.",
+        ],
+    }
+
+
+def to_markdown(r):
+    w = r["identification"]["whois"]
+    L = [f"# Rapport d'incident — {r['source']}", f"*Généré le {r['generated']}*", "",
+         "## Résumé", f"- Événements observés : **{r['event_count']}**",
+         f"- Comportements : {', '.join(r['tags']) or 'aucun détecté'}",
+         f"- Ports visés : {', '.join(map(str, r['destination_ports'])) or '—'}", "",
+         "## Identification (passive)", f"- DNS inverse : {r['identification']['rdns'] or '—'}"]
+    L += [f"- {k} : {v}" for k, v in w.items()] or ["- whois : aucune donnée"]
+    L += ["", f"> {r['identification']['note']}", "", "## Correspondance MITRE ATT&CK"]
+    L += [f"- {m['tactic']} — {m['technique']}" for m in r["mitre_attack"]] or ["- aucune"]
+    L += ["", "## Indicateurs de compromission (IOC)"] + [f"- {k} : {v}" for k, v in r["iocs"].items() if v]
+    L += ["", "## Chronologie (événements bruts)", "```"] + (r["events"][-200:] or ["(aucun événement conservé)"]) + ["```", "",
+          "## Actions de réponse", *(f"- {a}" for a in r["response_actions"] or ["aucune"]), "",
+          "## Captures", *(f"- {c}" for c in r["captures"] or ["aucune"]), "", "## Recommandations", *(f"- {x}" for x in r["recommendations"])]
+    return "\n".join(L) + "\n"
+
+
+def to_html(md_text, title):
+    body = html.escape(md_text)
+    return ("<!doctype html><meta charset=utf-8><title>" + html.escape(title) + "</title>"
+            "<style>body{background:#050a05;color:#39ff14;font:14px/1.5 monospace;max-width:960px;margin:2em auto;padding:0 1em}</style>"
+            "<pre style='white-space:pre-wrap'>" + body + "</pre>")
+
+
+def deliver(src, uid):
+    """Copie un rapport dans ~utilisateur/sonar-incident-reports/<ip>/ (propriété de l'utilisateur), sans suivre de lien."""
+    import pwd
+    try:
+        pw = pwd.getpwuid(uid)
+    except KeyError:
+        return None
+    base = os.path.join(pw.pw_dir, "sonar-incident-reports")
+    for path in (base, os.path.join(base, os.path.basename(os.path.dirname(src)))):
+        try:
+            os.mkdir(path, 0o700)
+            os.chown(path, pw.pw_uid, pw.pw_gid)
+        except FileExistsError:
+            if os.path.islink(path):
+                return None
+        except OSError:
+            return None
+    dst = os.path.join(path, os.path.basename(src))
+    try:
+        fd = os.open(dst, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+        with os.fdopen(fd, "wb") as o, open(src, "rb") as i:
+            o.write(i.read())
+            os.fchown(o.fileno(), pw.pw_uid, pw.pw_gid)
+    except OSError:
+        return None
+    return dst
+
+
+def cmd_report(ip, out):
+    need_root()
+    r = build_report(ip)
+    out = out or os.path.join(STATE, str(ip).replace(":", "_"))
+    os.makedirs(out, mode=0o750, exist_ok=True)
+    stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
+    base = os.path.join(out, f"rapport-{stamp}")
+    md = to_markdown(r)
+    with open(base + ".json", "w") as f:
+        json.dump(r, f, ensure_ascii=False, indent=2)
+    with open(base + ".md", "w") as f:
+        f.write(md)
+    with open(base + ".html", "w") as f:
+        f.write(to_html(md, f"Rapport {r['source']}"))
+    for ext in (".json", ".md", ".html"):
+        os.chmod(base + ext, 0o640)
+    log_action(ip, "REPORT", os.path.basename(base))
+    print(f"rapport écrit : {base}.json / .md / .html")
+    uid = int(os.environ.get("PKEXEC_UID") or os.environ.get("SUDO_UID") or -1)
+    if uid > 0:
+        copies = [deliver(base + ext, uid) for ext in (".json", ".md", ".html")]
+        if all(copies):
+            print("copie lisible : " + os.path.dirname(copies[0]))
+
+
+def main(argv):
+    if not argv or argv[0] in ("-h", "--help"):
+        print(__doc__); return
+    c, rest = argv[0], argv[1:]
+
+    def opt(name, default):
+        return rest[rest.index(name) + 1] if name in rest and rest.index(name) + 1 < len(rest) else default
+    pos = [a for i, a in enumerate(rest) if not a.startswith("--") and (i == 0 or not rest[i - 1].startswith("--"))]
+    if c == "blocked":
+        return cmd_blocked()
+    if not pos:
+        die("adresse IP manquante.")
+    ip = parse_ip(pos[0])
+    if c == "block": cmd_block(ip, parse_ttl(opt("--ttl", "1h")), opt("--reason", "")[:200])
+    elif c == "unblock": cmd_unblock(ip)
+    elif c == "capture":
+        try: secs = int(opt("--seconds", "120"))
+        except ValueError: die("--seconds doit être un entier")
+        cmd_capture(ip, secs)
+    elif c == "identify": cmd_identify(ip)
+    elif c == "report": cmd_report(ip, opt("--out", ""))
+    else: die(f"commande inconnue : {c}")
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

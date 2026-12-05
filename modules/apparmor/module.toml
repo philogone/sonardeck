@@ -1,0 +1,12 @@
+name        = "apparmor"
+title       = "AppArmor : confinement"
+description = "Affiche l'état du confinement AppArmor."
+category    = "integrite"
+risk        = "passive"
+requires_commands = ["aa-status"]
+requires_units    = ["apparmor"]
+apt         = ["apparmor"]
+reads       = ["état du service apparmor"]
+writes      = []
+network     = false
+needs_root  = false

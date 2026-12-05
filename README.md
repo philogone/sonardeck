@@ -149,6 +149,26 @@ sudo sonar-modules disable lynis
 | `fail2ban` | détection | local | Bannit les brute-force (SSH…) |
 | `lynis` | audit | passif | Indice de durcissement du poste |
 | `nmap-self` | audit | audit | Ports ouverts de **cette** machine uniquement |
+| `incident` | réponse | local | Bloquer, capturer, identifier, rapport (voir ci-dessous) |
+| `honeypot` | réponse | local | Leurre à faible interaction + tarpit |
+| `ufw` · `arpwatch` · `apparmor` · `auditd` · `suricata` | détection | passif | État affiché dans la console |
+| `rkhunter` · `chkrootkit` · `clamav` · `aide` | intégrité | passif | État / dernier contrôle |
+
+### Réponse à incident (modules `incident` + `honeypot`)
+
+Depuis le cadran d'intrusion, choisissez une source puis **BLOQUER 1h**, **CAPTURE 60s** ou **RAPPORT** (authentification polkit à chaque action). En ligne de commande :
+
+```bash
+sudo sonar-incident block 203.0.113.77 --ttl 24h   # bloque l'entrant (temporaire, non persistant)
+sudo sonar-incident capture 203.0.113.77 --seconds 120
+sudo sonar-incident identify 203.0.113.77          # DNS inverse + whois publics (passif)
+sudo sonar-incident report 203.0.113.77            # JSON + Markdown + HTML, copie dans ~/sonar-incident-reports/
+```
+
+- **Garde-fous** : la passerelle, les résolveurs DNS, le serveur Wazuh, les hôtes NetBird, les endpoints WireGuard, les adresses de la machine, loopback, multicast et link-local ne sont **jamais** bloqués.
+- **Rapport** : chronologie, ports visés, identification passive, indicateurs de compromission, correspondance MITRE ATT&CK, recommandations (signalement à l'opérateur via le contact *abuse*, CERT, plainte).
+- **Honeypot** : leurre à faible interaction sur des ports non privilégiés ; il enregistre ce que la source *lui envoie* et la fait patienter. Il n'exécute rien et n'ouvre aucune connexion sortante.
+- **Volontairement exclu : toute contre-attaque.** Une adresse source est souvent usurpée ou appartient à une victime compromise ; riposter est illégal dans la plupart des juridictions. Le projet documente et bloque, il n'attaque pas.
 
 Niveaux de risque : `passive` (lecture seule), `local` (modifie cette machine), `audit` (sonde le réseau, machine locale par défaut). Aucun code n'est téléchargé : tout vient du dépôt et est relu en PR. Écrire le vôtre : [`CONTRIBUTING.md`](CONTRIBUTING.md#écrire-un-module).
 
@@ -382,8 +402,9 @@ Signalement de vulnérabilité : voir [`SECURITY.md`](SECURITY.md).
 
 ## Feuille de route
 
-- **Module de réponse à incident** (à l'étude) : blocage **temporaire** d'une source depuis le cadran (avec garde-fous : passerelle, DNS, serveur Wazuh et hôtes NetBird jamais bloqués), capture des paquets de l'incident, honeypot **à faible interaction** et tarpit, identification **passive** de la source (whois, ASN, DNS inverse) et **rapport d'incident** exploitable (chronologie, indicateurs de compromission, correspondance MITRE ATT&CK).
-  *Hors périmètre, par principe :* toute action offensive envers un tiers (« hack back ») — illégale dans la plupart des juridictions, et qui frappe souvent des machines innocentes (adresses usurpées, hôtes compromis).
+- Module de réponse à incident : **livré en bêta** (voir ci-dessus) ; à venir : redirection de ports vers le honeypot, export STIX, intégration Wazuh.
+  *Hors périmètre, par principe :* toute action offensive envers un tiers (« hack back »).
+- **Audit de sécurité du code** (priorité avant toute version stable) : revue des composants privilégiés (`sonar-mode`, `sonar-incident`, `kvpn`, politique polkit), des entrées non fiables (journaux, profils WireGuard, noms de fichiers) et des fuites du kill-switch ; résultats publiés dans `docs/`.
 - Validation du mode TOR avec un mesh NetBird.
 - Autres environnements de bureau pour le widget.
 

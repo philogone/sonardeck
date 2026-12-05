@@ -5,7 +5,9 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Le 
 ## [Non publié]
 
 ### Ajouté
-- **Bibliothèque de modules activables** (`modules/`) et CLI `sonar-modules` (`list`, `info`, `enable`, `disable`, `status`, `doctor`) : manifestes TOML déclaratifs (risque, lectures, écritures, réseau), confirmation avant activation, installation apt optionnelle, gabarit `_template`, validation en CI. Modules initiaux : `fail2ban`, `lynis`, `nmap-self`.
+- **Bibliothèque de modules activables** (`modules/`) et CLI `sonar-modules` (`list`, `info`, `enable`, `disable`, `status`, `doctor`) : manifestes TOML déclaratifs (risque, lectures, écritures, réseau), confirmation avant activation, installation apt optionnelle, gabarit `_template`, validation en CI. Modules : `fail2ban`, `lynis`, `nmap-self`, `ufw`, `arpwatch`, `apparmor`, `auditd`, `suricata`, `rkhunter`, `chkrootkit`, `clamav`, `aide`, `incident`, `honeypot`.
+- **Réponse à incident** : `sonar-incident` (blocage temporaire avec garde-fous, capture limitée à la source, identification passive, rapport JSON/MD/HTML avec MITRE ATT&CK), `sonar-honeypot` (leurre à faible interaction + tarpit), boutons BLOQUER / CAPTURE / RAPPORT dans le cadran, action polkit dédiée. Aucune contre-attaque.
+- Feuille de route : audit de sécurité du code.
 
 ### Modifié
 - **Aucun outil tiers n'est plus requis.** `gui/install.sh` ne s'arrête qu'à GTK ; kvpn, anonsurf, nftables et polkit sont détectés (bilan à l'installation).

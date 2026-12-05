@@ -29,6 +29,7 @@ import urllib.request
 import cairo
 
 MODE_HELPER = "/usr/local/bin/sonar-mode"
+INCIDENT = "/usr/local/bin/sonar-incident"
 KVPN = "/usr/local/bin/kvpn"
 PROFILES_LIST = "/etc/sonar-deck/profiles.list"
 EVENTS = os.environ.get("SONAR_EVENTS", "/run/sonar-deck/events.log")
@@ -356,7 +357,8 @@ class Collector(threading.Thread):
         top = ["%-30s %3dx %2d ports %4ds%s" % (ip[:30], e["hits"], len(e["ports"]), now - e["last"], "  SCAN" if ip in scans else "")
                for ip, e in sorted(src.items(), key=lambda kv: -kv[1]["w"])[:6]]
         d["threat"] = {"sensor": sensor, "score": score, "level": level, "probes": len(probes), "sources": len(src),
-                       "scans": scans, "auth": len(auth), "top": top, "exposed": exposed}
+                       "scans": scans, "auth": len(auth), "top": top, "exposed": exposed,
+                       "ips": [ip for ip, _ in sorted(src.items(), key=lambda kv: -kv[1]["w"])[:6]]}
 
         keys = {("p", ts, ip, dp) for ts, ip, dp, _ in probes} | {("o", ts, dp) for ts, dp in outs}
         fresh = [sector_for(k[-1]) for k in keys - self.seen_ev] if self.logs_seeded and sensor else []
@@ -396,7 +398,7 @@ class Collector(threading.Thread):
         d["service_list"] = svc
         d["services"] = {u: states[i] or "unknown" for i, u in enumerate(units)}
         d["fw_up"] = d["services"].get("sonar-fw") == "active"
-        d["caps"] = {"helper": os.path.exists(MODE_HELPER), "polkit": shutil.which("pkexec") is not None,
+        d["caps"] = {"incident": os.path.exists(INCIDENT), "helper": os.path.exists(MODE_HELPER), "polkit": shutil.which("pkexec") is not None,
                      "kvpn": os.path.exists(KVPN), "tor": shutil.which("anonsurf") is not None,
                      "profiles": bool(read_profiles())}
 
@@ -503,7 +505,7 @@ class DemoCollector(Collector):
             "wg": "WG_UP us-free-137", "wg_up": True, "wg_iface": "us-free-137", "mesh": "MESH_UP wt0",
             "tor": False, "dns_state": "clearnet", "dns": "10.2.0.1",
             "service_list": [(u, l) for u, l in DEFAULT_SERVICES],
-            "caps": {"helper": True, "polkit": True, "kvpn": True, "tor": True, "profiles": True},
+            "caps": {"incident": True, "helper": True, "polkit": True, "kvpn": True, "tor": True, "profiles": True},
             "services": {"wazuh-agent": "active", "ollama": "active", "netbird": "active", "tor": "inactive",
                          "sonar-fw": "active", "sonar-deck": "active"},
             "fw_up": True, "mode": "VPN", "iface": "wlan0", "ip": "198.51.100.23", "is_tor": False,
@@ -516,7 +518,7 @@ class DemoCollector(Collector):
                      "%s PROBE     SRC=203.0.113.77 PROTO=TCP DPT=445" % hh(11),
                      "%s PROBE     SRC=198.51.100.200 PROTO=TCP DPT=22" % hh(41),
                      "%s OUT_BLOCK SRC=192.168.1.20 PROTO=UDP DPT=53" % hh(90)],
-            "threat": {"sensor": True, "score": score, "level": level, "probes": 18, "sources": 3,
+            "threat": {"sensor": True, "ips": ["203.0.113.77", "198.51.100.200", "2001:db8::bad:c0de"], "score": score, "level": level, "probes": 18, "sources": 3,
                        "scans": ["203.0.113.77"], "auth": 0, "top": top,
                        "exposed": ["tcp/22", "tcp/80", "udp/51820"]},
             "profiles": ["nl-free-12", "us-free-137"],
@@ -1034,6 +1036,19 @@ def main():
             p.pack_start(self.dial, False, False, 0)
             sw, self.threat_buf, _ = self.text_area(74)
             p.pack_start(sw, False, False, 0)
+            self.ir_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+            self.ir_combo = Gtk.ComboBoxText()
+            self.ir_combo.set_tooltip_text("Source suspecte (adresses vues par le capteur)")
+            self.ir_box.pack_start(self.ir_combo, True, True, 0)
+            for label, act, tip in (("BLOQUER 1h", "block", "Bloque l'entrant depuis cette adresse pendant 1 h (passerelle, DNS, Wazuh, NetBird, VPN jamais bloqués)"),
+                                    ("CAPTURE 60s", "capture", "Capture les paquets échangés avec cette adresse (60 s)"),
+                                    ("RAPPORT", "report", "Rapport complet : identification passive, chronologie, IOC, MITRE ATT&CK")):
+                b = Gtk.Button(label=label)
+                b.set_tooltip_text(tip)
+                b.connect("clicked", self.on_incident, act)
+                self.ir_box.pack_start(b, False, False, 0)
+            p.pack_start(self.ir_box, False, False, 2)
+            self.ir_ips = []
             self.exposed_lbl = Gtk.Label(label="PORTS EXPOSÉS : --", xalign=0)
             self.exposed_lbl.set_line_wrap(True)
             p.pack_start(self.exposed_lbl, False, False, 2)
@@ -1193,11 +1208,22 @@ def main():
             else:
                 self.run_action(["tor"], "bascule -> TOR (anonsurf)")
 
+        def on_incident(self, _b, act):
+            ip = self.ir_combo.get_active_text()
+            if self.busy or not ip:
+                self.log_action("aucune source sélectionnée" if not ip else "action en cours…")
+                return
+            if act == "block" and not self.confirm("Bloquer l'entrant depuis %s pendant 1 h ?\n(temporaire, non persistant ; une adresse peut être usurpée)" % ip):
+                return
+            args = {"block": ["block", ip, "--ttl", "1h", "--reason", "console"],
+                    "capture": ["capture", ip, "--seconds", "60"], "report": ["report", ip]}[act]
+            self.run_action(args, "incident %s %s" % (act, ip), helper=INCIDENT)
+
         def on_newid(self, _b):
             if not self.busy and self.cur_mode == "TOR":
                 self.run_action(["newid"], "nouvelle identité Tor")
 
-        def run_action(self, args, label):
+        def run_action(self, args, label, helper=MODE_HELPER):
             if DEMO:
                 self.log_action("(demo) action ignorée : " + label)
                 return
@@ -1206,7 +1232,7 @@ def main():
 
             def work():
                 try:
-                    p = subprocess.run(["pkexec", MODE_HELPER] + args, capture_output=True, text=True, timeout=240)
+                    p = subprocess.run(["pkexec", helper] + args, capture_output=True, text=True, timeout=240)
                     out, rc = (p.stdout + p.stderr).strip(), p.returncode
                 except subprocess.TimeoutExpired:
                     out, rc = "délai dépassé (240 s)", 124
@@ -1233,6 +1259,7 @@ def main():
                 return False
             self.cur_mode = d["mode"]
             self.apply_caps(d["caps"])
+            self.ir_box.set_visible(d["caps"].get("incident", False) and d["threat"]["sensor"])
             if d["service_list"] != self.svc_cur:
                 self.rebuild_services(d["service_list"])
             for key, b in self.mode_btns.items():
@@ -1294,6 +1321,13 @@ def main():
                 self.dial.set_state(t["score"], t["level"], "PROBES %d | SRC %d | AUTH %d | SCAN %d" % (
                     t["probes"], t["sources"], t["auth"], len(t["scans"])))
                 self.threat_buf.set_text("\n".join(t["top"]) or "[AUCUNE SONDE ENTRANTE - 5 min]")
+                if t["ips"] != self.ir_ips:
+                    sel = self.ir_combo.get_active_text()
+                    self.ir_combo.remove_all()
+                    for ip in t["ips"]:
+                        self.ir_combo.append_text(ip)
+                    self.ir_combo.set_active(t["ips"].index(sel) if sel in t["ips"] else (0 if t["ips"] else -1))
+                    self.ir_ips = list(t["ips"])
                 for ip in t["scans"]:
                     if ip not in self.scans_seen:
                         self.scans_seen.add(ip)

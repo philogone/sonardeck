@@ -1,0 +1,11 @@
+name        = "chkrootkit"
+title       = "chkrootkit : recherche de rootkits"
+description = "Outil de contrôle ponctuel ; la console indique seulement sa présence."
+category    = "integrite"
+risk        = "passive"
+requires_commands = ["chkrootkit"]
+apt         = ["chkrootkit"]
+reads       = []
+writes      = []
+network     = false
+needs_root  = false

@@ -1,0 +1,11 @@
+name        = "incident"
+title       = "Réponse à incident : bloquer, capturer, identifier, rapport"
+description = "Blocage temporaire d'une source (avec garde-fous), capture de paquets limitée à cette source, identification passive (DNS inverse, whois) et rapport JSON/Markdown/HTML avec correspondance MITRE ATT&CK. Aucune contre-attaque."
+category    = "reponse"
+risk        = "local"
+requires_commands = ["nft", "sonar-incident"]
+apt         = ["nftables", "tcpdump", "whois"]
+reads       = ["/run/sonar-deck/events.log", "journal du honeypot"]
+writes      = ["table nftables inet sonar_ir (temporaire)", "/var/lib/sonar-deck/incidents/"]
+network     = true
+needs_root  = true
