@@ -1,6 +1,8 @@
 name        = "arpwatch"
 title       = "Arpwatch : nouveaux appareils sur le LAN"
 description = "Signale les nouvelles associations IP/MAC vues sur le réseau local."
+importance  = "useful"
+why         = "Vous prévient quand un nouvel appareil apparaît sur votre réseau local."
 category    = "reseau"
 risk        = "passive"
 requires_commands = ["arpwatch"]

@@ -1,6 +1,8 @@
 name        = "auditd"
 title       = "auditd : audit système"
 description = "Affiche l'état du démon d'audit Linux."
+importance  = "useful"
+why         = "Journal d'audit détaillé du système (qui a fait quoi). Surtout utile pour enquêter après coup."
 category    = "detection"
 risk        = "passive"
 requires_commands = ["auditctl"]

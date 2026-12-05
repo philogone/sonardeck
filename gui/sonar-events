@@ -13,7 +13,7 @@ import re
 import subprocess
 import sys
 
-OUT_DIR = os.environ.get("SONAR_EVENTS_DIR", "/run/sonar-deck")
+OUT_DIR = os.environ.get("SONAR_EVENTS_DIR", "/run/sonar-deck") if os.geteuid() != 0 else "/run/sonar-deck"
 OUT = os.path.join(OUT_DIR, "events.log")
 MAX_BYTES = 400_000
 KEEP_LINES = 200
@@ -36,7 +36,7 @@ def main():
     fd = os.open(OUT, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_APPEND, 0o644)
     os.fchmod(fd, 0o644)
     proc = subprocess.Popen(
-        ["journalctl", "-f", "-q", "--no-pager", "-o", "short-unix", "-n", "300"],
+        ["/usr/bin/journalctl", "-f", "-q", "--no-pager", "-o", "short-unix", "-n", "300"],
         stdout=subprocess.PIPE, text=True, errors="replace", bufsize=1,
     )
     for line in proc.stdout:

@@ -1,6 +1,8 @@
 name        = "incident"
 title       = "Réponse à incident : bloquer, capturer, identifier, rapport"
 description = "Blocage temporaire d'une source (avec garde-fous), capture de paquets limitée à cette source, identification passive (DNS inverse, whois) et rapport JSON/Markdown/HTML avec correspondance MITRE ATT&CK. Aucune contre-attaque."
+importance  = "recommended"
+why         = "Pour réagir à une attaque : bloquer une source, capturer, identifier, produire un rapport. Sans lui, la console ne fait qu'observer."
 category    = "reponse"
 risk        = "local"
 requires_commands = ["nft", "sonar-incident"]

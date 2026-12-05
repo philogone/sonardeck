@@ -1,6 +1,8 @@
 name        = "chkrootkit"
 title       = "chkrootkit : recherche de rootkits"
 description = "Outil de contrôle ponctuel ; la console indique seulement sa présence."
+importance  = "advanced"
+why         = "Second avis pour la recherche de rootkits ; recoupe rkhunter."
 category    = "integrite"
 risk        = "passive"
 requires_commands = ["chkrootkit"]

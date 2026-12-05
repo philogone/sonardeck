@@ -1,6 +1,8 @@
 name        = "lynis"
 title       = "Lynis : score de durcissement"
 description = "Affiche l'indice de durcissement du dernier audit Lynis du poste (aucun audit n'est lancé automatiquement)."
+importance  = "useful"
+why         = "Donne une note de durcissement et des conseils concrets pour améliorer la sécurité du poste."
 category    = "audit"
 risk        = "passive"
 requires_commands = ["lynis"]

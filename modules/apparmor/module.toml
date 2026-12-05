@@ -1,6 +1,8 @@
 name        = "apparmor"
 title       = "AppArmor : confinement"
 description = "Affiche l'état du confinement AppArmor."
+importance  = "recommended"
+why         = "Confine les programmes : limite les dégâts si l'un d'eux est compromis. Déjà actif sur Parrot/Debian."
 category    = "integrite"
 risk        = "passive"
 requires_commands = ["aa-status"]

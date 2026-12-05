@@ -7,6 +7,8 @@
   sonar-modules disable <nom>
   sonar-modules status [--json]     état + ligne de statut des modules activés (sans privilèges)
   sonar-modules doctor              valide tous les manifestes
+  sonar-modules wizard [--select a,b | --recommended | --none | --list]
+                                    menu interactif de choix des modules (appelé par gui/install.sh)
 
 Un module = un dossier avec module.toml (voir modules/_template). Aucun code n'est téléchargé :
 tout provient du dépôt. Les hooks enable.sh / disable.sh sont facultatifs.
@@ -14,23 +16,61 @@ tout provient du dépôt. Les hooks enable.sh / disable.sh sont facultatifs.
 import json, os, re, shutil, subprocess, sys, tomllib
 
 HERE = os.path.dirname(os.path.realpath(__file__))
-STATE = os.environ.get("SONAR_MODULES_STATE", "/etc/sonar-deck/modules.d")
-CANDIDATES = [os.environ.get("SONAR_MODULES_DIR", ""), os.path.join(HERE, "..", "modules"),
+def real_root():
+    """Vrai root (hors espace de noms utilisateur). Un vrai root ignore l'environnement et le PATH hérités."""
+    try:
+        return os.geteuid() == 0 and open("/proc/self/uid_map").readline().split()[:3] == ["0", "0", "4294967295"]
+    except OSError:
+        return os.geteuid() == 0
+
+
+if real_root():
+    os.environ["PATH"] = "/usr/sbin:/usr/bin:/sbin:/bin"
+
+
+def env(name, default):
+    """Variable d'environnement de test/dev : ignorée par un vrai root (sudo -E, etc.)."""
+    return default if real_root() else os.environ.get(name, default)
+
+
+STATE = env("SONAR_MODULES_STATE", "/etc/sonar-deck/modules.d")
+CANDIDATES = [env("SONAR_MODULES_DIR", ""), os.path.join(HERE, "..", "modules"),
               "/usr/local/share/sonar-deck/modules"]
 NAME_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,31}$")
 RISKS = {"passive": "lecture seule", "local": "modifie cette machine", "audit": "sonde le réseau (machine locale par défaut)"}
-REQUIRED = ("name", "title", "description", "category", "risk")
+REQUIRED = ("name", "title", "description", "category", "risk", "importance", "why")
+IMPORTANCE = {"recommended": "RECOMMANDÉ", "useful": "UTILE", "advanced": "AVANCÉ"}
+
+
+class ModuleError(Exception):
+    pass
+
+
+def trusted(path):
+    """Pour un vrai root : propriété de root et non inscriptible par le groupe/les autres."""
+    if not real_root():
+        return True
+    try:
+        st = os.stat(path)
+    except OSError:
+        return False
+    return st.st_uid == 0 and not st.st_mode & 0o022
 
 
 def modules_dir():
     for c in CANDIDATES:
         if c and os.path.isdir(c):
-            return os.path.realpath(c)
+            c = os.path.realpath(c)
+            if not trusted(c):
+                sys.exit(f"sonar-modules : {c} n'est pas fiable (doit appartenir à root, sans écriture groupe/autres).")
+            return c
     sys.exit("sonar-modules : dossier modules/ introuvable (SONAR_MODULES_DIR).")
 
 
 def load(name):
     d = os.path.join(modules_dir(), name)
+    if not trusted(d) or not trusted(os.path.join(d, "module.toml")):
+        raise ModuleError(f"module {name} non fiable (propriétaire/permissions).")
     with open(os.path.join(d, "module.toml"), "rb") as f:
         m = tomllib.load(f)
     m["_dir"] = d
@@ -43,6 +83,8 @@ def validate(m, dirname):
         errs.append("name doit être identique au nom du dossier")
     if not NAME_RE.match(str(m.get("name", ""))):
         errs.append("name invalide (a-z, 0-9, tirets)")
+    if m.get("importance") not in IMPORTANCE:
+        errs.append(f"importance doit être parmi {sorted(IMPORTANCE)}")
     if m.get("risk") not in RISKS:
         errs.append(f"risk doit être parmi {sorted(RISKS)}")
     for k in ("requires_commands", "requires_units", "apt", "reads", "writes"):
@@ -110,7 +152,7 @@ def rows(with_status):
     for m in all_modules():
         st = state_of(m)
         res.append({"name": m["name"], "title": m.get("title", ""), "category": m.get("category", ""),
-                    "risk": m.get("risk", ""), "apt": m.get("apt", []), "state": st, "missing": [] if m.get("_broken") else missing(m),
+                    "risk": m.get("risk", ""), "importance": m.get("importance", ""), "why": m.get("why", ""), "apt": m.get("apt", []), "state": st, "missing": [] if m.get("_broken") else missing(m),
                     "status": status_line(m) if with_status and st == "activé" else ""})
     return res
 
@@ -148,9 +190,28 @@ def need_root():
 def run_hook(m, hook):
     p = os.path.join(m["_dir"], hook)
     if os.path.isfile(p):
+        if not (trusted(m["_dir"]) and trusted(p)):
+            raise ModuleError(f"{hook} non fiable (propriétaire/permissions) : refusé.")
         r = subprocess.run([p], cwd="/")
         if r.returncode != 0:
-            sys.exit(f"sonar-modules : {hook} a échoué (code {r.returncode}) : module non modifié.")
+            raise ModuleError(f"{hook} a échoué (code {r.returncode}) : module non modifié.")
+
+
+def enable_module(m, install):
+    """Active un module (hooks + état). Lève ModuleError en cas d'échec ; ne demande rien."""
+    errs = validate(m, m["name"])
+    if errs:
+        raise ModuleError("manifeste invalide : " + "; ".join(errs))
+    if missing(m) and install and m.get("apt"):
+        r = subprocess.run(["apt-get", "install", "-y", "--no-install-recommends"] + m["apt"])
+        if r.returncode != 0:
+            raise ModuleError("installation apt échouée.")
+    if missing(m):
+        raise ModuleError("dépendances manquantes : " + ", ".join(missing(m)) +
+                          (f" (relancez avec --install ; apt : {' '.join(m['apt'])})" if m.get("apt") else ""))
+    run_hook(m, "enable.sh")
+    os.makedirs(STATE, mode=0o755, exist_ok=True)
+    open(os.path.join(STATE, m["name"] + ".enabled"), "w").close()
 
 
 def cmd_enable(name, args):
@@ -168,16 +229,91 @@ def cmd_enable(name, args):
     if "-y" not in args:
         if not sys.stdin.isatty() or input("Activer ? [o/N] ").strip().lower() not in ("o", "oui", "y", "yes"):
             sys.exit("annulé.")
-    if missing(m) and "--install" in args and m.get("apt"):
-        r = subprocess.run(["apt-get", "install", "-y", "--no-install-recommends"] + m["apt"])
-        if r.returncode != 0:
-            sys.exit("installation apt échouée.")
-    if missing(m):
-        sys.exit("dépendances manquantes : " + ", ".join(missing(m)) + (f"\nrelancez avec --install (apt : {' '.join(m['apt'])})" if m.get("apt") else ""))
-    run_hook(m, "enable.sh")
-    os.makedirs(STATE, mode=0o755, exist_ok=True)
-    open(os.path.join(STATE, name + ".enabled"), "w").close()
+    try:
+        enable_module(m, "--install" in args)
+    except ModuleError as e:
+        sys.exit("sonar-modules : " + str(e))
     print(f"module {name} activé.")
+
+
+def wiz_table(mods, sel):
+    order = {"recommended": 0, "useful": 1, "advanced": 2}
+    print("\n  N  SEL  IMPORTANCE  ÉTAT          MODULE        À QUOI ÇA SERT")
+    print("  " + "-" * 92)
+    for i, m in enumerate(mods, 1):
+        st = state_of(m)
+        mark = "[x]" if m["name"] in sel else "[ ]"
+        print(f"  {i:<2} {mark}  {IMPORTANCE.get(m.get('importance'), '?'):<11} {st:<13} {m['name']:<13} {m['title']}")
+    print("\n  Aucun module n'est nécessaire au fonctionnement de base (console, radar, cadran, widget).")
+    print("  Commandes : numéros (ex. 1 3 5) = cocher/décocher · ?N = détails · r = cocher les RECOMMANDÉS")
+    print("              n = tout décocher · Entrée ou ok = appliquer · q = quitter sans rien faire")
+
+
+def cmd_wizard(args):
+    mods = [m for m in all_modules() if not m.get("_broken")]
+    order = {"recommended": 0, "useful": 1, "advanced": 2}
+    mods.sort(key=lambda m: (order.get(m.get("importance"), 9), m["name"]))
+    names = {m["name"] for m in mods}
+    arg = lambda k: args[args.index(k) + 1] if k in args and args.index(k) + 1 < len(args) else ""
+    if "--list" in args:
+        for m in mods:
+            print(f"{m['name']:<12} {IMPORTANCE.get(m.get('importance'), '?'):<11} {state_of(m):<12} {m['why']}")
+        return
+    rec = {m["name"] for m in mods if m.get("importance") == "recommended" and state_of(m) != "indisponible"}
+    sel = {n for n in (m["name"] for m in mods) if enabled(n)}
+    if "--select" in args:
+        sel = {n.strip() for n in arg("--select").split(",") if n.strip()}
+        bad = sel - names
+        if bad:
+            sys.exit("modules inconnus : " + ", ".join(sorted(bad)))
+        interactive = False
+    elif "--recommended" in args:
+        sel |= rec; interactive = False
+    elif "--none" in args:
+        return
+    else:
+        interactive = True
+        sel |= rec
+    while interactive:
+        wiz_table(mods, sel)
+        try:
+            ans = input("\n  > ").strip().lower()
+        except EOFError:
+            ans = "q"
+        if ans in ("", "ok", "o"):
+            break
+        if ans == "q":
+            print("  rien n'a été modifié."); return
+        if ans == "n":
+            sel = set(); continue
+        if ans == "r":
+            sel |= rec; continue
+        if ans.startswith("?") and ans[1:].strip().isdigit() and 1 <= int(ans[1:]) <= len(mods):
+            m = mods[int(ans[1:]) - 1]
+            print(f"\n  {m['title']}  [{IMPORTANCE.get(m.get('importance'), '?')} · risque : {m['risk']}]\n  {m['description']}\n  Pourquoi : {m['why']}")
+            for k, lbl in (("reads", "lit"), ("writes", "écrit"), ("apt", "installerait (apt)")):
+                if m.get(k):
+                    print(f"  {lbl} : {', '.join(m[k])}")
+            if missing(m):
+                print("  manque : " + ", ".join(missing(m)))
+            input("  (Entrée pour revenir) ")
+            continue
+        for tok in ans.split():
+            if tok.isdigit() and 1 <= int(tok) <= len(mods):
+                n = mods[int(tok) - 1]["name"]
+                sel ^= {n}
+    todo = [m for m in mods if m["name"] in sel and not enabled(m["name"])]
+    if not todo:
+        print("  aucun module à activer."); return
+    if os.geteuid() != 0:
+        sys.exit("sonar-modules : l'activation exige root (sudo).")
+    for m in todo:
+        try:
+            print(f"  -> activation de {m['name']}…")
+            enable_module(m, install=True)
+            print(f"     {m['name']} activé.")
+        except ModuleError as e:
+            print(f"     IGNORÉ : {e}")
 
 
 def cmd_disable(name):
@@ -213,6 +349,7 @@ def main(argv):
     elif c == "enable": cmd_enable(arg, rest)
     elif c == "disable": cmd_disable(arg)
     elif c == "doctor": cmd_doctor()
+    elif c == "wizard": cmd_wizard(rest)
     else: sys.exit(f"commande inconnue : {c}")
 
 

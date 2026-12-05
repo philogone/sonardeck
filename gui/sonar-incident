@@ -25,10 +25,27 @@ import socket
 import subprocess
 import sys
 
+def real_root():
+    """Vrai root (hors espace de noms utilisateur). Un vrai root ignore l'environnement et le PATH hérités."""
+    try:
+        return os.geteuid() == 0 and open("/proc/self/uid_map").readline().split()[:3] == ["0", "0", "4294967295"]
+    except OSError:
+        return os.geteuid() == 0
+
+
+if real_root():
+    os.environ["PATH"] = "/usr/sbin:/usr/bin:/sbin:/bin"
+
+
+def env(name, default):
+    """Variable d'environnement de test/dev : ignorée par un vrai root (sudo -E, etc.)."""
+    return default if real_root() else os.environ.get(name, default)
+
+
 TABLE = "sonar_ir"
-STATE = os.environ.get("SONAR_IR_DIR", "/var/lib/sonar-deck/incidents")
-EVENTS = os.environ.get("SONAR_EVENTS", "/run/sonar-deck/events.log")
-HONEYPOT = os.environ.get("SONAR_HP_LOG", "/var/log/sonar-deck/honeypot.jsonl")
+STATE = env("SONAR_IR_DIR", "/var/lib/sonar-deck/incidents")
+EVENTS = env("SONAR_EVENTS", "/run/sonar-deck/events.log")
+HONEYPOT = env("SONAR_HP_LOG", "/var/log/sonar-deck/honeypot.jsonl")
 NB_HOSTS = "/etc/sonar-deck/netbird-hosts"
 MAX_TTL = 7 * 86400
 MAX_CAPTURE = 600
@@ -54,9 +71,14 @@ def run(argv, **kw):
 
 def parse_ip(s):
     try:
-        return ipaddress.ip_address(s.strip())
+        ip = ipaddress.ip_address(s.strip())
     except ValueError:
         die(f"adresse invalide : {s!r}")
+    if getattr(ip, "scope_id", None):
+        die("adresse avec identifiant de zone (%iface) non acceptée.")
+    if ip.version == 6 and ip.ipv4_mapped:          # ::ffff:a.b.c.d : on teste (et bloque) l'IPv4 réelle
+        ip = ip.ipv4_mapped
+    return ip
 
 
 def parse_ttl(s):
@@ -360,31 +382,42 @@ def to_html(md_text, title):
 
 
 def deliver(src, uid):
-    """Copie un rapport dans ~utilisateur/sonar-incident-reports/<ip>/ (propriété de l'utilisateur), sans suivre de lien."""
+    """Copie un rapport dans ~utilisateur/sonar-incident-reports/<ip>/ (propriété de l'utilisateur).
+    Parcours par descripteurs de répertoire + O_NOFOLLOW : un lien symbolique posé par l'utilisateur ne peut pas
+    rediriger l'écriture root."""
     import pwd
     try:
         pw = pwd.getpwuid(uid)
     except KeyError:
         return None
-    base = os.path.join(pw.pw_dir, "sonar-incident-reports")
-    for path in (base, os.path.join(base, os.path.basename(os.path.dirname(src)))):
-        try:
-            os.mkdir(path, 0o700)
-            os.chown(path, pw.pw_uid, pw.pw_gid)
-        except FileExistsError:
-            if os.path.islink(path):
-                return None
-        except OSError:
-            return None
-    dst = os.path.join(path, os.path.basename(src))
+    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+    opened = []
     try:
-        fd = os.open(dst, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+        d = os.open(pw.pw_dir, flags)
+        opened.append(d)
+        for name in ("sonar-incident-reports", os.path.basename(os.path.dirname(src))):
+            try:
+                os.mkdir(name, 0o700, dir_fd=d)
+                created = True
+            except FileExistsError:
+                created = False
+            nd = os.open(name, flags, dir_fd=d)
+            opened.append(nd)
+            if created:
+                os.fchown(nd, pw.pw_uid, pw.pw_gid)
+            elif os.fstat(nd).st_uid != pw.pw_uid:
+                return None                       # dossier préexistant n'appartenant pas à l'utilisateur
+            d = nd
+        fd = os.open(os.path.basename(src), os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=d)
         with os.fdopen(fd, "wb") as o, open(src, "rb") as i:
             o.write(i.read())
             os.fchown(o.fileno(), pw.pw_uid, pw.pw_gid)
+        return os.path.join(pw.pw_dir, "sonar-incident-reports", os.path.basename(os.path.dirname(src)), os.path.basename(src))
     except OSError:
         return None
-    return dst
+    finally:
+        for fd_ in opened:
+            os.close(fd_)
 
 
 def cmd_report(ip, out):

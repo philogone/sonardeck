@@ -154,6 +154,17 @@ fi
 /usr/local/bin/sonar-mode profiles
 sleep 1
 echo
+# --- choix des modules facultatifs (menu interactif, ou SONAR_MODULES=a,b ; SONAR_MODULES=none pour passer)
+if [ -x /usr/local/bin/sonar-modules ]; then
+    if [ -n "${SONAR_MODULES:-}" ]; then
+        [ "$SONAR_MODULES" = none ] || /usr/local/bin/sonar-modules wizard --select "$SONAR_MODULES" || true
+    elif [ -t 0 ] && [ -t 1 ]; then
+        echo; echo "=== Modules facultatifs ==="
+        /usr/local/bin/sonar-modules wizard || true
+    else
+        echo "Modules facultatifs : non interactif — voir « sonar-modules wizard » ou SONAR_MODULES=a,b"
+    fi
+fi
 echo "Capteurs      : sonar-watch=$(systemctl is-active sonar-watch 2>/dev/null || true) sonar-events=$(systemctl is-active sonar-events 2>/dev/null || true)"
 echo "Profils       : $(paste -sd' ' /etc/sonar-deck/profiles.list 2>/dev/null)"
 echo "Console       : menu -> SONAR DECK, ou python3 $BIN/sonar-deck-gui.py"

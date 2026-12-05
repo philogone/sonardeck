@@ -1,6 +1,8 @@
 name        = "aide"
 title       = "AIDE : intégrité des fichiers"
 description = "Affiche la présence de la base d'intégrité AIDE."
+importance  = "advanced"
+why         = "Détecte toute modification de fichiers système. Demande de maintenir une base de référence."
 category    = "integrite"
 risk        = "passive"
 requires_commands = ["aide"]

@@ -1,6 +1,8 @@
 name        = "honeypot"
 title       = "Honeypot : leurre à faible interaction + tarpit"
 description = "Écoute sur des ports non privilégiés (2222, 2323, 8081), journalise l'adresse et les premiers octets envoyés par la source, et la fait patienter (tarpit). N'émule aucun service réel et ne fait aucune connexion sortante."
+importance  = "advanced"
+why         = "Leurre qui journalise ce qu'on lui envoie. Pour curieux et réseaux exposés ; sans intérêt sur un LAN calme."
 category    = "reponse"
 risk        = "local"
 requires_commands = ["sonar-honeypot"]

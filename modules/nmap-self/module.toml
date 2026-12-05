@@ -1,6 +1,8 @@
 name        = "nmap-self"
 title       = "Nmap : auditer ses propres ports"
 description = "Compare les ports ouverts vus de l'extérieur de la machine avec ce que vous attendez. Ne cible QUE 127.0.0.1 et les adresses de cette machine."
+importance  = "advanced"
+why         = "Audit de vos propres ports ouverts. Outil de vérification, ne surveille rien en continu."
 category    = "audit"
 risk        = "audit"
 requires_commands = ["nmap"]

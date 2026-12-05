@@ -1,0 +1,67 @@
+# Audit de sécurité du code — passe n°1
+
+> **Nature de cet audit.** Il s'agit d'une **revue interne** réalisée par le mainteneur avec ses outils (lecture du code, `shellcheck`, `bandit`, tests ciblés). Ce n'est **pas** un audit indépendant : il réduit le risque, il ne le supprime pas. Un audit externe reste souhaitable avant toute version stable — voir [`SECURITY.md`](../SECURITY.md).
+
+- **Périmètre :** `gui/sonar-mode`, `gui/sonar-incident`, `gui/sonar-modules`, `gui/sonar-events`, `gui/sonar-honeypot`, `gui/sonar-deck-gui.py`, `gui/install.sh`, `uninstall.sh`, `deploy/sonar-deck-deploy.sh` (dont `kvpn` et le tableau de bord web embarqués), politique polkit, manifestes et scripts de `modules/`.
+- **Méthode :** modèle de menaces (utilisateur local non privilégié → root ; source réseau hostile → machine ; contenu de journaux contrôlé par un attaquant), lecture ligne à ligne des composants privilégiés, outils automatiques, tests de non-régression.
+- **Date :** 2026-12-05 · **Commit audité :** voir l'historique git.
+
+## Modèle de menaces
+
+| Frontière | Acteur | Ce qu'il peut contrôler |
+|---|---|---|
+| Console → root | utilisateur local (ou malware tournant sous son compte) | arguments des helpers `pkexec`, variables d'environnement, fichiers de son `$HOME` |
+| Réseau → machine | source hostile | adresses, ports, contenu des paquets, noms d'utilisateur dans les journaux SSH |
+| Journaux → affichage / IA / rapports | source hostile | texte libre des lignes de journal |
+| Dépôt → machine | contributeur / relecteur | scripts de modules exécutés en root à l'activation |
+
+## Constats corrigés
+
+| ID | Gravité | Composant | Constat | Correctif |
+|---|---|---|---|---|
+| F-01 | Moyenne | `sonar-incident` | Une adresse IPv4 écrite sous forme IPv6 mappée (`::ffff:a.b.c.d`) **contournait les garde-fous** (passerelle, DNS, etc.). | L'adresse est ramenée à l'IPv4 réelle avant toute vérification. |
+| F-02 | Moyenne | `sonar-incident` (livraison du rapport) | Root écrivait dans `~utilisateur/sonar-incident-reports/` en suivant des chemins contrôlables par l'utilisateur : un lien symbolique (ou une course TOCTOU) pouvait rediriger une écriture root. | Parcours par descripteurs de répertoire (`dir_fd`), `O_NOFOLLOW`, `O_EXCL`, vérification du propriétaire. Testé avec un lien piégé : refusé. |
+| F-03 | Moyenne | `sonar-incident`, `sonar-modules`, `sonar-events` | Les chemins (`SONAR_IR_DIR`, `SONAR_MODULES_DIR`, `SONAR_EVENTS`…) venaient de l'environnement : sous `sudo -E` ou une règle `env_keep`, un utilisateur pouvait rediriger du code root. | Un **vrai root** ignore ces variables (elles ne servent qu'aux tests, en espace de noms utilisateur) ; `PATH` est remis à une valeur sûre. |
+| F-04 | Moyenne | `sonar-modules` | Les hooks `enable.sh` / `disable.sh` s'exécutaient en root sans vérifier la propriété des fichiers. | Pour root : le dossier des modules, chaque module et chaque hook doivent appartenir à root et ne pas être inscriptibles par d'autres. |
+| F-05 | Basse | `sonar-incident` | Une adresse IPv6 avec zone (`fe80::1%eth0`) était acceptée. | Refusée. |
+| F-06 | Basse | `sonar-honeypot` | Journal non borné ; une seule source pouvait occuper toutes les connexions. | Rotation à 20 Mo ; 5 connexions simultanées max par source. |
+| F-07 | Info | divers | MD5 utilisé pour une couleur (non sécuritaire) ; `journalctl` sans chemin absolu dans un service root. | `usedforsecurity=False` ; chemin absolu. |
+
+## Examiné, sans constat
+
+- **Tableau de bord web :** routes fixes (aucun chemin de fichier), contrôle de l'en-tête `Host` (anti DNS-rebinding), écoute `127.0.0.1`, rendu uniquement via `textContent` (pas d'`innerHTML`) → pas d'XSS par des données de journal ou de socket.
+- **`sonar-mode` :** mode et profil validés (`^[A-Za-z0-9_=+.-]{1,15}$`, aucun `/` possible), verrou `flock`, `PATH` fixé.
+- **`kvpn` :** noms de profil normalisés, `Endpoint` analysés par expressions anchrées, valeurs numériques bornées, règles nftables construites à partir de valeurs validées et vérifiées par `nft -c` avant application, jamais de `flush ruleset`.
+- **`sonar-incident` :** adresse validée par `ipaddress`, durée entière bornée (10 s – 7 j), chaînes nft sans texte libre, `reason` journalisé via `repr`.
+- **Console :** aucun `shell=True` ; arguments passés en liste ; le contexte envoyé à l'IA locale ne contient que des adresses, ports et compteurs (pas de texte libre contrôlé par l'attaquant) → pas d'injection de prompt via les journaux. Réponse de l'IA plafonnée.
+- **Rapports :** HTML produit après `html.escape`.
+- **Outils :** `shellcheck -S warning` propre sur tous les scripts ; `bandit` : aucun constat Moyen/Haut hors liaison volontaire sur toutes les interfaces du honeypot et `chmod 755` voulu de `/run/sonar-deck`.
+
+## Risques résiduels (connus et documentés)
+
+| ID | Sujet | Détail / atténuation |
+|---|---|---|
+| R-01 | Hooks WireGuard | `PostUp`/`PreUp` d'un profil s'exécutent en **root** via `wg-quick`. Un avertissement est affiché à l'import ; n'importez que des profils de confiance. |
+| R-02 | `events.log` lisible par tous | Peut contenir des adresses et des noms d'utilisateur. À restreindre sur une machine multi-utilisateurs. |
+| R-03 | Installation d'Ollama | Le script officiel est téléchargé et exécuté en root (étape facultative). |
+| R-04 | Polkit `auth_admin_keep` (modes réseau) | Une authentification valide ~5 min : un processus de la session pourrait rebasculer le mode sans nouvelle invite pendant ce délai. Les actions `incident` et `modules` exigent une authentification à chaque fois. |
+| R-05 | Lancement automatique du widget | La ligne `Exec` est construite avec le chemin du `$HOME` : un chemin contenant une apostrophe la casserait (pas d'élévation, mais échec). |
+| R-06 | Kill-switch | Non vérifié formellement ; fuites possibles aux marges (voir *Limites connues*). Testez avec `sudo kvpn check`. |
+| R-07 | Honeypot | Écoute sur toutes les interfaces (par conception), ports non privilégiés, sans privilèges, sans connexion sortante. |
+| R-08 | Chaîne d'approvisionnement | Les actions GitHub de la CI sont référencées par étiquette (`@v4`) et non par empreinte ; pas de versions signées. |
+| R-09 | Pas d'audit indépendant | Cette revue est interne. |
+
+## Reproduire les contrôles
+
+```bash
+shellcheck -S warning deploy/sonar-deck-deploy.sh gui/install.sh gui/sonar-mode uninstall.sh modules/*/*.sh
+pip install bandit && bandit -r gui/        # les constats « Low » sont attendus (subprocess)
+SONAR_MODULES_DIR=modules python3 gui/sonar-modules doctor
+```
+
+## Suite
+
+1. Corriger R-04/R-05 (actions polkit plus fines, génération sûre de la ligne `Exec`).
+2. Épingler les actions CI par empreinte et signer les versions.
+3. Tests automatisés des garde-fous de `sonar-incident` (adresses protégées, formes IPv6) en CI.
+4. **Recherche d'un relecteur indépendant.** Les rapports sont reçus via [`SECURITY.md`](../SECURITY.md).

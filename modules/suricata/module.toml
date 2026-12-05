@@ -1,6 +1,8 @@
 name        = "suricata"
 title       = "Suricata : détection d'intrusion réseau (IDS)"
 description = "Affiche l'état de Suricata ; ses alertes peuvent alimenter le cadran via Wazuh ou fast.log."
+importance  = "advanced"
+why         = "Détection d'intrusion réseau complète (IDS). Puissant mais gourmand et à configurer."
 category    = "detection"
 risk        = "passive"
 requires_commands = ["suricata"]

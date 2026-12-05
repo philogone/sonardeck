@@ -1,6 +1,8 @@
 name        = "fail2ban"
 title       = "Fail2ban : bannissement des brute-force"
 description = "Bannit temporairement les adresses qui échouent à s'authentifier (SSH…). Le statut remonte dans la console."
+importance  = "recommended"
+why         = "Bannit automatiquement les tentatives répétées de connexion (SSH…). Utile dès qu'un service est exposé."
 category    = "detection"
 risk        = "local"
 requires_commands = ["fail2ban-client"]

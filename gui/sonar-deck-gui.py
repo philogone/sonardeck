@@ -652,7 +652,7 @@ def build_widgets():
             cur = {}
             for b in blips:
                 cur[b["key"]] = self.seen.get(b["key"], 0.0 if self.first else now)
-                h = hashlib.md5((b["peer"] + b["proc"]).encode()).digest()
+                h = hashlib.md5((b["peer"] + b["proc"]).encode(), usedforsecurity=False).digest()
                 b["h1"], b["h2"] = h[0] / 255.0, h[1] / 255.0
             self.seen, self.first, self.blips = cur, False, blips
 

@@ -2,6 +2,8 @@
 name        = "mon-module"              # = nom du dossier ; a-z, 0-9, tirets
 title       = "Titre court"
 description = "Ce que fait le module, en une ou deux phrases."
+importance  = "useful"                 # recommended | useful | advanced (affiché dans le menu d'installation)
+why         = "Pourquoi un utilisateur en a besoin, en une phrase."
 category    = "detection"               # detection | audit | reseau | integrite | reponse
 risk        = "passive"                 # passive (lecture seule) | local (modifie cette machine) | audit (sonde le réseau)
 

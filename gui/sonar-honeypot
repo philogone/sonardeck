@@ -35,18 +35,27 @@ def main():
         ports.append(int(p))
     os.makedirs(os.path.dirname(a.log), exist_ok=True)
     active = 0
+    per_src = {}
+    MAX_LOG = 20_000_000          # le journal ne peut pas remplir le disque : rotation à 20 Mo (1 génération)
+    MAX_PER_SRC = 5
 
     def record(ev):
         ev["ts"] = dt.datetime.now().astimezone().isoformat(timespec="seconds")
+        try:
+            if os.path.getsize(a.log) > MAX_LOG:
+                os.replace(a.log, a.log + ".1")
+        except OSError:
+            pass
         with open(a.log, "a") as f:
             f.write(json.dumps(ev, ensure_ascii=True) + "\n")
 
     async def handle(r, w, port):
         nonlocal active
         peer = w.get_extra_info("peername") or ("?", 0)
-        if active >= a.max_conns:
+        if active >= a.max_conns or per_src.get(peer[0], 0) >= MAX_PER_SRC:
             w.close(); return
         active += 1
+        per_src[peer[0]] = per_src.get(peer[0], 0) + 1
         got = b""
         try:
             record({"event": "connect", "src": peer[0], "sport": peer[1], "dport": port})
@@ -70,6 +79,9 @@ def main():
                         "ascii": got[:256].decode("ascii", "replace"), "hex": got[:64].hex()})
             record({"event": "close", "src": peer[0], "dport": port})
             active -= 1
+            per_src[peer[0]] -= 1
+            if per_src[peer[0]] <= 0:
+                del per_src[peer[0]]
             try:
                 w.close()
             except OSError:

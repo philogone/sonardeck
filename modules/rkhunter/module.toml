@@ -1,6 +1,8 @@
 name        = "rkhunter"
 title       = "rkhunter : recherche de rootkits"
 description = "Affiche la date du dernier contrôle rkhunter."
+importance  = "useful"
+why         = "Cherche des rootkits connus. Contrôle ponctuel, à lancer de temps en temps."
 category    = "integrite"
 risk        = "passive"
 requires_commands = ["rkhunter"]

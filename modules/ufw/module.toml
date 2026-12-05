@@ -1,6 +1,8 @@
 name        = "ufw"
 title       = "UFW : pare-feu simplifié"
 description = "Affiche l'état du pare-feu UFW."
+importance  = "recommended"
+why         = "Un pare-feu d'hôte actif est la première porte blindée : la console signale s'il est éteint."
 category    = "detection"
 risk        = "passive"
 requires_commands = ["ufw"]

@@ -1,6 +1,8 @@
 name        = "clamav"
 title       = "ClamAV : antivirus"
 description = "Affiche l'état du démon ClamAV et de la mise à jour des signatures."
+importance  = "useful"
+why         = "Antivirus : utile si vous manipulez des fichiers venant d'autres systèmes (Windows, courriels)."
 category    = "integrite"
 risk        = "passive"
 requires_commands = ["clamscan"]
